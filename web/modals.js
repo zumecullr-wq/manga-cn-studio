@@ -355,7 +355,7 @@ export function createModals(ui){
   const skipLabels={keep:"保留原文",empty_zh:"缺译文",ocr_unreviewed:"原文待核对",checked:"已核对",
     source_miss:"原文未命中",translation_miss:"不含旧译名",too_long:"超长",
     locked:"保护中",clean:"无需精修",max_calls:"超出预算",render_up_to_date:"成图已是最新",unprocessed:"尚未处理"};
-  const engineLabels={openvino:"本机 OpenVINO",qwen_offline:"本机 Ollama",deepseek:"DeepSeek 云端",median:"快速擦除",lama:"LaMa 修复"};
+  const engineLabels={openvino:"本机 OpenVINO",qwen_offline:"本机 Ollama",deepseek:"云端 API（OpenAI 兼容）",median:"快速擦除",lama:"LaMa 修复"};
   const candidateLabels={improved:"已改善",needs_review:"需人工确认",rejected:"已拦截，不建议采纳",error:"生成失败"};
 
   function checkField(text,checked=false){
@@ -470,7 +470,7 @@ export function createModals(ui){
       ["refine","精修待复核框（先预览再采纳）"],["rerender","仅重新渲染（切换修图方式/更新成图）"]],"auto"):null;
     const ocr=batch||action==="ocr"?choose("文字识别",[["mit","漫画 OCR · 本机模型"],["winrt","Windows 日语 OCR"]],"mit"):null;
     const localMode=state.memoryState?.local===true?"openvino":"qwen_offline";
-    const engines=[["qwen_offline","本地 Qwen · Ollama"],["deepseek","DeepSeek · 云端"],["openvino","本地 Qwen · OpenVINO"]];
+    const engines=[["qwen_offline","本地 Qwen · Ollama"],["deepseek","云端 API（默认 DeepSeek / OpenAI 兼容）"],["openvino","本地 Qwen · OpenVINO"]];
     if(action!=="refine")engines.push(["hybrid","混合 · 云端优先"]);
     const ai=action!=="ocr"?choose("翻译服务",engines,localMode):null;
     const inpaint=batch?choose("修图方式",[["median","快速 · 自适应擦除"],["lama","精细 · LaMa 修复"]],$("backend").value||"median"):null;
@@ -490,6 +490,7 @@ export function createModals(ui){
         (refining?"只为未确认、未保护的待复核译文生成候选，不自动替换。":
           batch?"已完成页自动跳过。":"重新翻译本页所有未勾选保留原文的框，包括受精修保护的框。")+
         "\n本书使用「"+state.memoryState.memory.style+"」。选择云端服务可能发送对白、前文、相关备注和术语，并产生费用。"+
+        "\n如需切换其他本地模型或 OpenAI 兼容云端服务，请编辑 ai/config.json 与 .env 后重启（详见 ai/README.md）。"+
         (state.memoryState.local?"":"\nOpenVINO 需先配置本地模型。");
     }
     if(choice)choice.onchange=update;

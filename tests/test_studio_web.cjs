@@ -713,6 +713,10 @@ test("单页与批量仅在本地路径有效时默认选择 OpenVINO，否则�
       app.state.memoryState=context.memo;app.state.pages=[{name:"a",status:"待识别"}];app.modals.run(action);
       const field=nodes.fields.children.find(el=>el.textContent==="翻译服务");
       assert.equal(field.children[0].value,local===true?"openvino":"qwen_offline");
+      const cloudOpt=field.children[0].children.find(opt=>opt.value==="deepseek");
+      assert.match(cloudOpt.text||cloudOpt.textContent,/OpenAI 兼容/);
+      const help=nodes.fields.children.find(el=>el.className==="note");
+      assert.match(help.textContent,/ai\/config\.json/);
     }
   }
 });

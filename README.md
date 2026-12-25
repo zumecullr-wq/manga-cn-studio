@@ -98,10 +98,10 @@ py -3.12 -m venv .venv
 | 手动 | 直接改译文并保存，无需翻译服务。 |
 | 本地 Qwen · OpenVINO | 配置的 Python 与模型目录下的 `openvino_model.xml` 均存在时默认选中。仅使用本地模型，详见[配置说明](docs/local-translation.md)。 |
 | 本地 Qwen · Ollama | OpenVINO 未就绪时默认选中。需在本机准备 Ollama 和 `qwen3.5:4b`，或在 `ai/config.json` 修改模型名。默认使用 `http://127.0.0.1:11434`。 |
-| DeepSeek | 将 `.env.example` 复制为 `.env`，在本机设置 `DEEPSEEK_API_KEY` 并重启。显式选择云端后，文字块、最近的译文上下文、相关备注和术语表会发送给配置的云端服务，可能产生费用。 |
-| 混合（显式选择） | 有密钥时优先调用 DeepSeek，输出异常时尝试本地 Ollama。鉴权或余额错误会立即停止。没有密钥时使用本地模型。 |
+| 云端 API（默认 DeepSeek / OpenAI 兼容） | 将 `.env.example` 复制为 `.env`，在本机设置 `DEEPSEEK_API_KEY` 并重启。底层采用标准 OpenAI 兼容协议，可在 `ai/config.json` 中切换为 OpenAI、OpenRouter、硅基流动、阿里百炼或自建 SakuraLLM 等接口。显式选择并确认后，文字块、最近上下文、相关备注和术语表会发送给配置的服务，可能产生费用。 |
+| 混合（显式选择） | 有云端密钥时优先调用配置的云端 API，输出异常时尝试本地 Ollama。鉴权或余额错误会立即停止。没有密钥时使用本地模型。 |
 
-自定义设置时复制 `ai/config.example.json` 为 `ai/config.json`。公共术语可以放在 `ai/glossary.json`。默认不加载示例人名。运行时词表分项目保存。CLI 的 `--vision-audit` 会将可疑整页图像送给本机 Ollama，生成复核记录。请勿将私有图片、`.env`、个人配置和工作记录打进分享包。
+自定义模型、切换其他 OpenAI 兼容云端服务商或新增翻译后端，请复制 `ai/config.example.json` 为 `ai/config.json`，完整配置示例见**[翻译器选择与自定义接入指南](ai/README.md)**。公共术语可以放在 `ai/glossary.json`，默认不加载示例人名，运行时词表分项目保存。CLI 的 `--vision-audit` 会将可疑整页图像送给本机 Ollama 生成复核记录。请勿将私有图片、`.env`、个人配置和工作记录打进分享包。
 
 <details><summary>展开原命令行工作流（CLI）</summary>
 

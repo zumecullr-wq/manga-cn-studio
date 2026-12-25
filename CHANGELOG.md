@@ -12,6 +12,13 @@
 
 本次整理采用 GPL-3.0，补充 [NOTICE](NOTICE) 和[引擎来源说明](portable/ENGINE_NOTICE.md)，统一改用《海边的末班车》示例。组件授权和二进制包核查集中在[第三方清单](docs/third-party.md)。
 
+### 2026-12-25 23:50 更新 · 补充自定义翻译器与 OpenAI 兼容接口指引及工作台提示
+
+**贡献者**　`zumecullr-wq`
+
+- **完善自定义翻译器配置指南（2026-12-25）。** 扩写 [ai/README.md](ai/README.md)，补充 4 种内置模式选择说明、本地 Ollama 换模型示例、接入任意 OpenAI 兼容云端或自建服务（DeepSeek / OpenAI / OpenRouter / 硅基流动 / 阿里百炼 / SakuraLLM 等）的 `ai/config.json` 与 `.env` 照抄示例，以及开发者扩展新后端的步骤；同步在 [README.md](README.md) 与 [portable/使用说明.md](portable/使用说明.md) 补齐入口说明。
+- **优化工作台翻译服务文案与提示（2026-12-25）。** 将网页工作台翻译弹窗中的云端选项文案更新为「云端 API（默认 DeepSeek / OpenAI 兼容）」，并在弹窗提示中直接标注编辑 `ai/config.json` 与 `.env` 切换自定义模型的路径（详见 `ai/README.md`），同步补充前端单测覆盖（`33/33` 通过）。
+
 ### 2026-12-25 22:45 更新 · Win64 便携包正式构建、干净沙盒实测与 README 预览焕新
 
 **贡献者**　`zumecullr-wq`（原开发记录 `6f7bf51`）
