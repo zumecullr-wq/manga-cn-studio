@@ -75,12 +75,16 @@ def _run_winrt_ocr(cfg: dict, image_paths: list[str], out_jsonl: str):
     book.save_ocr(cfg, records)
 
 
-def recognize(cfg, pages, backend, resume=False, cpu=False):
+def recognize(cfg, pages, backend, resume=False, cpu=False, ai_cfg=None):
     imgs = [C.src_path(cfg, name) for name in pages]
     if backend == "mit":
         import ocr_mit
         asyncio.run(ocr_mit.run_ocr_batch(cfg, imgs, cfg["ocr_jsonl"], append=True,
                                          use_gpu=not cpu, skip_existing=resume))
+    elif backend == "vlm":
+        import ocr_vlm
+        asyncio.run(ocr_vlm.run_ocr_vlm_batch(cfg, imgs, cfg["ocr_jsonl"], ai_cfg=ai_cfg or cfg.get("_ai_cfg"),
+                                              use_gpu=not cpu, skip_existing=resume))
     elif backend == "winrt":
         if resume:
             records = C.load_ocr(cfg)
@@ -144,7 +148,7 @@ def main():
     ap.add_argument("--config", default=None, help="path to config.json")
     ap.add_argument("--ai-config", default=str(ROOT / "ai" / "config.json"), help="path to ai/config.json")
     ap.add_argument("--pages", nargs="*", default=None, help="specific pages (e.g. 001 003 005)")
-    ap.add_argument("--ocr", choices=["mit", "winrt"], default=None, help="override ocr_backend")
+    ap.add_argument("--ocr", choices=["mit", "winrt", "vlm"], default=None, help="override ocr_backend")
     ap.add_argument("--inpaint", choices=["lama", "median"], default=None, help="override inpaint_backend")
     ap.add_argument("--format", choices=["png", "jpg", "webp"], default=None, help="override output_format")
     ap.add_argument("--mode", choices=["hybrid", "deepseek", "qwen_offline", "openvino"], default=None, help="AI translation mode")
@@ -180,7 +184,7 @@ def main():
 
     # 1. OCR
     if not args.skip_ocr:
-        recognize(cfg, pages, ocr_backend, args.skip_existing, args.cpu)
+        recognize(cfg, pages, ocr_backend, args.skip_existing, args.cpu, ai_cfg=ai_cfg)
 
     # 2. Translate
     if not args.skip_translate:

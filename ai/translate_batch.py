@@ -309,15 +309,22 @@ class OllamaManager:
         num_ctx: int = 8192,
         images_b64: Optional[list[str]] = None,
         timeout: int = 120,
+        num_predict: Optional[int] = None,
+        repeat_penalty: Optional[float] = None,
     ) -> tuple[str, int]:
         user_msg: dict = {"role": "user", "content": user_prompt}
         if images_b64:
             user_msg["images"] = images_b64
+        opts: dict = {"temperature": temperature, "num_ctx": num_ctx}
+        if num_predict is not None:
+            opts["num_predict"] = int(num_predict)
+        if repeat_penalty is not None:
+            opts["repeat_penalty"] = float(repeat_penalty)
         payload: dict = {
             "model": model,
             "stream": False,
             "think": False,
-            "options": {"temperature": temperature, "num_ctx": num_ctx},
+            "options": opts,
             "messages": [
                 {"role": "system", "content": system_prompt},
                 user_msg,
@@ -595,6 +602,15 @@ def load_ai_config(path: Optional[str]) -> dict:
             "temperature": 0.2,
             "num_ctx": 8192,
             "chunk_size": 6,
+        },
+        "vlm_ocr": {
+            "provider": "ollama",
+            "model": "",
+            "endpoint": "",
+            "api_key_env": "VLM_OCR_API_KEY",
+            "max_side": 768,
+            "num_predict": 160,
+            "timeout": 45,
         },
     }
     if path and os.path.exists(path):

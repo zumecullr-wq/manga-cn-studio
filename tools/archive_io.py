@@ -312,7 +312,7 @@ def backup(root,names,stream):
             det = "detections/"+name+".json"
             if (root/det).exists():
                 raw = read(det)
-                rec = scrub(fields(raw,"backend review_version layout_version retry_crops detection_size "
+                rec = scrub(fields(raw,"backend review_version vlm_version layout_version retry_crops detection_size "
                                        "source_stamp width height lines blocks"))
                 rec["file"] = name
                 for key in ("mask_raw_path","overlay_path"):
@@ -409,7 +409,7 @@ def restore(root,path,pid):
             det = root/"detections"/(name+".json")
             if det.exists():
                 raw = book.read_json(det)
-                rec = scrub(fields(raw,"backend review_version layout_version retry_crops detection_size "
+                rec = scrub(fields(raw,"backend review_version vlm_version layout_version retry_crops detection_size "
                                        "source_stamp width height lines blocks"))
                 rec["file"] = name
                 for key in ("mask_raw_path","overlay_path"):

@@ -543,7 +543,9 @@ def _process(pid, names, options, model=None, ollama=None):
             if options.get("batch") and page["status"] in ("已完成","无文字"):
                 continue
             if action=="ocr" or (action=="auto" and not blocks):
-                single = dict(cfg,ocr_jsonl=str(project(pid)/"detections"/(name+".jsonl")))
+                single = dict(cfg,ocr_jsonl=str(project(pid)/"detections"/(name+".jsonl")),_ai_cfg=AI)
+                if ollama is not None:
+                    single["_ollama"] = ollama
                 P.recognize(single,[name],options["ocr"])
                 records = C.load_ocr(single)
                 rec = records.get(name)

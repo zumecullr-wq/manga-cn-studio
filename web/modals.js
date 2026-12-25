@@ -468,7 +468,7 @@ export function createModals(ui){
     });
     const choice=batch?choose("处理范围",[["auto","识别并补译待处理页"],["ocr","仅重新识别待处理页"],
       ["refine","精修待复核框（先预览再采纳）"],["rerender","仅重新渲染（切换修图方式/更新成图）"]],"auto"):null;
-    const ocr=batch||action==="ocr"?choose("文字识别",[["mit","漫画 OCR · 本机模型"],["winrt","Windows 日语 OCR"]],"mit"):null;
+    const ocr=batch||action==="ocr"?choose("文字识别",[["mit","漫画 OCR · 本机模型"],["vlm","视觉大模型 OCR · 手写体专用"],["winrt","Windows 日语 OCR"]],"mit"):null;
     const localMode=state.memoryState?.local===true?"openvino":"qwen_offline";
     const engines=[["qwen_offline","本地 Qwen · Ollama"],["deepseek","云端 API（默认 DeepSeek / OpenAI 兼容）"],["openvino","本地 Qwen · OpenVINO"]];
     if(action!=="refine")engines.push(["hybrid","混合 · 云端优先"]);
@@ -486,14 +486,17 @@ export function createModals(ui){
         if(refining&&ai.value==="hybrid")ai.value=localMode;
       }
       help.textContent=rendering?"跳过未处理页和最新成图。不会调用 OCR 或翻译服务。":
-        v==="ocr"?"重新识别会替换所选页的框和译文，旧版本可恢复。":
+        v==="ocr"?"重新识别会替换所选页的框和译文，旧版本可恢复。"+
+          (ocr?.value==="vlm"?"\n手写体 OCR 默认使用本机 Ollama 视觉模型（qwen3.5:4b），也可在 ai/config.json 的 vlm_ocr 中配置兼容云端 VLM。":""):
         (refining?"只为未确认、未保护的待复核译文生成候选，不自动替换。":
           batch?"已完成页自动跳过。":"重新翻译本页所有未勾选保留原文的框，包括受精修保护的框。")+
         "\n本书使用「"+state.memoryState.memory.style+"」。选择云端服务可能发送对白、前文、相关备注和术语，并产生费用。"+
         "\n如需切换其他本地模型或 OpenAI 兼容云端服务，请编辑 ai/config.json 与 .env 后重启（详见 ai/README.md）。"+
+        (ocr?.value==="vlm"&&!refining?"\n手写体 OCR 默认使用本机 Ollama 视觉模型（qwen3.5:4b），也可在 ai/config.json 的 vlm_ocr 中配置兼容云端 VLM。":"")+
         (state.memoryState.local?"":"\nOpenVINO 需先配置本地模型。");
     }
     if(choice)choice.onchange=update;
+    if(ocr)ocr.onchange=update;
     update();
   }
   $("refine").onclick=()=>run("refine");

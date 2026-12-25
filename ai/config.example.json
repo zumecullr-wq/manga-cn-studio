@@ -31,5 +31,14 @@
     "temperature": 0.2,
     "num_ctx": 8192,
     "chunk_size": 6
+  },
+  "vlm_ocr": {
+    "provider": "ollama",
+    "model": "",
+    "endpoint": "",
+    "api_key_env": "VLM_OCR_API_KEY",
+    "max_side": 768,
+    "num_predict": 160,
+    "timeout": 45
   }
 }

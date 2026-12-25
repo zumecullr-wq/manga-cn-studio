@@ -108,7 +108,28 @@ CUSTOM_LLM_API_KEY=sk-你的第三方平台密钥
 
 ---
 
-## 四、开发者：新增独立的非 OpenAI 兼容翻译后端
+## 四、VLM 手写体 OCR 配置（`vlm_ocr`）
+
+针对作者手写体、连笔同人本或艺术字导致传统 48px OCR 漏列/错字的情况，工作台与命令行支持 **`vlm`（视觉大模型 OCR · 手写体专用）** 模式（CLI 参数 `--ocr vlm`）：
+- 自动复用内置检测模型定位文字，并将白底气泡扩展合并至完整手写多列区域、同步补全擦字掩膜，同时尝试发现遗漏的封闭白气泡；
+- **默认 100% 离线**：直接复用本机 Ollama 视觉模型（`qwen_local.model`，默认 `qwen3.5:4b`），无需额外配置即可使用；
+- **可选云端高精 VLM**：若需更高手写体精度，可在 `ai/config.json` 的 `vlm_ocr` 段切为任意 OpenAI 兼容视觉接口（如 GPT-4o / Qwen-VL / Gemini）：
+
+```json
+"vlm_ocr": {
+  "provider": "openai_compat",
+  "model": "qwen-vl-max",
+  "endpoint": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+  "api_key_env": "VLM_OCR_API_KEY",
+  "max_side": 768,
+  "num_predict": 160,
+  "timeout": 45
+}
+```
+
+---
+
+## 五、开发者：新增独立的非 OpenAI 兼容翻译后端
 
 如需接入不兼容 OpenAI `chat/completions` 协议的自定义翻译器，可按以下 3 处扩展：
 1. 在 `ai/translate_batch.py` 中新增 provider 调用函数（接收 `system_prompt, user_prompt, temperature` 并返回 `(raw_text, token_count)`），并在 `DEFAULT_AI` 与 `translate_pages()` 中注册新模式名；

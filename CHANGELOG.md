@@ -12,6 +12,14 @@
 
 本次整理采用 GPL-3.0，补充 [NOTICE](NOTICE) 和[引擎来源说明](portable/ENGINE_NOTICE.md)，统一改用《海边的末班车》示例。组件授权和二进制包核查集中在[第三方清单](docs/third-party.md)。
 
+### 2026-12-26 04:58 更新 · 新增「视觉大模型 VLM 手写体 OCR」正式模式（`--ocr vlm`）
+
+**贡献者**　`zumecullr-wq`
+
+- **新增手写体专用 VLM OCR 引擎（2026-12-26，[tools/ocr_vlm.py](tools/ocr_vlm.py)）。** 结合内置检测器 + 封闭白气泡多列完整区域扩展与掩膜补全 + 逐气泡多模态视觉识别，解决手写体漫画多列漏检、连笔乱码与残字擦不净的问题。
+- **默认 100% 离线，支持扩展云端高精 VLM（2026-12-26）。** 默认直接调用本机 Ollama 视觉模型（`qwen3.5:4b`，`num_predict=160` + 重复惩罚防超时），也支持在 `ai/config.json` 的 `vlm_ocr` 段切换为任意 OpenAI 兼容视觉接口（如 Qwen-VL / GPT-4o / Gemini）。
+- **全面接入工作台、CLI、备份与测试（2026-12-26）。** 工作台「文字识别」菜单新增「视觉大模型 OCR · 手写体专用」，CLI 新增 `--ocr vlm`，`.mcn.zip` 工程备份白名单同步放行 `vlm_version`，新增专项单元测试 [tests/test_ocr_vlm.py](tests/test_ocr_vlm.py)。
+
 ### 2026-12-25 23:50 更新 · 补充自定义翻译器与 OpenAI 兼容接口指引及工作台提示
 
 **贡献者**　`zumecullr-wq`
