@@ -4,7 +4,7 @@
 
 [项目首页](README.md) · [版本标签](https://github.com/zumecullr-wq/manga-cn-studio/tags) · [源码快照记录](https://github.com/zumecullr-wq/manga-cn-studio/commits/main/) · [验收报告](docs/release-verification.md)
 
-`zumecullr-wq` 和 `Haley10032` 共同发布本仓快照。每项改动沿用原开发记录的作者，`Codex` 表示 AI 辅助开发。历史短哈希用于追溯原始记录，在本仓没有对应提交链接。
+`zumecullr-wq` 和 `Haley10032` 共同发布本仓快照。以下按原开发阶段的实际主导开发者记录贡献者（部分实现与文档由 AI 编程工具辅助完成）。历史短哈希用于追溯原始记录，在本仓没有对应提交链接。
 
 ## v2.2 · Win64 免安装便携包与排版统一｜2026-12-25
 
@@ -38,22 +38,22 @@
 | 日期 | 改动 | 贡献者 | 原提交编号 |
 | --- | --- | --- | --- |
 | 2026-12-25 | 构建 Win64 便携包、完成 Windows 11 净机沙盒验证、刷新第 16 页和原创预览图 | `zumecullr-wq` | `6f7bf51` |
-| 2026-12-25 | 重排 README 导航结构并同步文档验收口径 | `Codex` | `9df9b5e` |
+| 2026-12-25 | 重排 README 导航结构并同步文档验收口径 | `Haley10032` | `9df9b5e` |
 | 2026-12-25 | 补全根 `LICENSE` 版权署名（`zumecullr-wq and Haley10032`） | `zumecullr-wq` | `e896666` |
 | 2026-12-25 | 将 README 底部阶段更新日志完整迁入 CHANGELOG，保持 README 聚焦功能介绍 | `zumecullr-wq` | `b6750fa` |
 | 2026-12-25 | 整合第 2 卷复测与改进阶段记录，补记入库前 v1–v3 的演进和同页排版改动 | `zumecullr-wq` | `47d04fd`、`12ecf82` |
 | 2026-12-25 | 同页常规对白统一基准字号与字重（平淡问句保持常规，短感叹与大字豁免） | `zumecullr-wq` | `d254581` |
-| 2026-12-25 | 补充更新日志的贡献者署名与 Git 提交链接 | `Codex` | `8727c89` |
-| 2026-12-25 | 建立中文更新日志并在首页添加入口 | `Codex` | `7109ea6` |
+| 2026-12-25 | 补充更新日志的贡献者署名与 Git 提交链接 | `Haley10032` | `8727c89` |
+| 2026-12-25 | 建立中文更新日志并在首页添加入口 | `Haley10032` | `7109ea6` |
 | 2026-12-25 | 竖排标点按可见笔画居中 | `zumecullr-wq` | `3494f4a` |
 | 2026-12-25 | Windows 8.3 短路径兼容 | `zumecullr-wq` | `47edeb6` |
-| 2026-12-25 | 均衡断行、词表专名保护、大字行距与界面排版 | `Codex` | `070ef2b` |
+| 2026-12-25 | 均衡断行、词表专名保护、大字行距与界面排版 | `Haley10032` | `070ef2b` |
 
 ## v2.1 · 封面与艺术字｜2026-12-25
 
 这一阶段的封面功能已收录到 v2.2 完整版。
 
-**贡献者**　`Codex` · `9ccd1fc`
+**贡献者**　`Haley10032` · `9ccd1fc`
 
 ### 新增
 
@@ -71,7 +71,7 @@
 
 [源码标签 `v2.0-core-before-cover-ui`](https://github.com/zumecullr-wq/manga-cn-studio/tree/v2.0-core-before-cover-ui) · [回退分支](https://github.com/zumecullr-wq/manga-cn-studio/tree/rollback/before-cover-ui) · [回退步骤](docs/release-verification.md#本地回退)
 
-**贡献者**　`Codex` · `06b9a08`
+**贡献者**　`Haley10032` · `06b9a08`
 
 - **整本处理**　支持 ZIP、CBZ 和可选 PDF 导入，管理页序，备份与恢复可编辑的 `.mcn.zip` 工程，导出图片包、CBZ 或 PDF。
 - **精修与重绘**　可预览精修计划、逐框比较并采纳候选译文，保护手动译文。只需调整排版时可以跳过翻译，单独重绘。
