@@ -66,6 +66,26 @@
 <label>字号 · px<input type="number" id="fixed_size" min="0" max="100" placeholder="自动"></label></div>
 <div class="grid"><label>区域填充<select id="fill"><option value="auto">自动擦除</option><option value="white">纯白覆盖</option></select></label>
 <label>字重<select id="bold"><option value="0">自动</option><option value="1">加粗</option></select></label></div>
+<label>字体<select id="font"><option value="">自动</option></select></label>
+<div class="angleRow"><label>旋转角度 · °<input type="number" id="angle" min="-180" max="180" step="any" placeholder="0"></label>
+<button id="resetAngle" class="quiet">归零</button></div>
+<details id="styles">
+<summary>封面标题与样式</summary>
+<label class="check"><input id="cover_mode" type="checkbox">封面标题 · 横排艺术字</label>
+<p class="note">自动字号拉伸至框内，固定字号居中。吸管从左侧原图取色。</p>
+<div class="swatch"><label for="text_color">文字色</label>
+<input id="text_color" type="color"><output id="text_color_value">自动</output>
+<button id="text_color_pick" aria-pressed="false">吸管</button><button id="text_color_clear" class="quiet">自动</button></div>
+<div class="swatch"><label for="stroke_color">描边色</label>
+<input id="stroke_color" type="color"><output id="stroke_color_value">自动</output>
+<button id="stroke_color_pick" aria-pressed="false">吸管</button><button id="stroke_color_clear" class="quiet">自动</button></div>
+<div class="swatch"><label for="plate_color">底板色</label>
+<input id="plate_color" type="color"><output id="plate_color_value">自动</output>
+<button id="plate_color_pick" aria-pressed="false">吸管</button><button id="plate_color_clear" class="quiet">自动</button></div>
+<div class="grid"><label>描边 · px<input id="stroke_width" type="number" min="0" max="20" step="1" placeholder="自动"></label>
+<label>封面描边比例<input id="stroke_ratio" type="number" min="0" max="0.30" step="any" placeholder="0.14"></label></div>
+<p class="note">像素值优先，0 关闭描边。留空后封面按比例描边。</p>
+</details>
 </div>
 <label>修图方式<select id="backend"><option value="median">快速 · 自适应擦除</option><option value="lama">精细 · LaMa 修复</option></select></label>
 </div>

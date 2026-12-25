@@ -56,12 +56,64 @@ export function createEditor(ui){
   $("undo").onclick=undo;$("redo").onclick=redo;
   function select(index){
     if(!editable()||!state.page.blocks.length)return;
+    if(ui.canvas.picking)ui.canvas.drawing(false);
     const n=state.page.blocks.length;
     state.sel=(index+n)%n;
     inspect();
     $("tabs").children[state.sel]?.scrollIntoView({block:"nearest"});
   }
   const ids=["ja","zh","fixed_size","keep","direction","fill","bold"];
+  const swatches={text_color:"#000000",stroke_color:"#ffffff",plate_color:"#ffffff"};
+  const numbers={angle:0,stroke_width:"",stroke_ratio:.14};
+  let fonts=[];
+  async function loadFonts(){
+    fonts=(await ui.api("fonts")).fonts;
+    showFont(state.page?.blocks[state.sel]?.font||"");
+  }
+  function showFont(value){
+    const list=$("font");
+    list.replaceChildren(new Option("自动",""),...fonts.map(f=>new Option(f.label,f.id)));
+    if(value&&!fonts.some(f=>f.id===value))list.add(new Option(value+"（缺失）",value));
+    list.value=value;
+  }
+  function showStyle(b){
+    showFont(b.font||"");
+    $("cover_mode").checked=!!b.cover_mode;
+    for(const id in numbers)$(id).value=b[id]??numbers[id];
+    for(const id in swatches){
+      $(id).value=b[id]||swatches[id];
+      $(id+"_value").textContent=b[id]||"自动";
+    }
+  }
+  function validStyle(){
+    return !state.page?.blocks[state.sel]||Object.keys(numbers).every(id=>$(id).reportValidity?.()!==false);
+  }
+  function setStyle(id,value){
+    if(!editable()||!state.page.blocks[state.sel])return;
+    edit(b=>{
+      if(value===""||value===false||value===numbers[id])delete b[id];
+      else b[id]=value;
+    });
+  }
+  $("font").onchange=()=>setStyle("font",$("font").value);
+  $("cover_mode").onchange=()=>setStyle("cover_mode",$("cover_mode").checked);
+  $("resetAngle").onclick=()=>setStyle("angle",0);
+  for(const id in swatches){
+    $(id).onchange=()=>setStyle(id,$(id).value);
+    $(id+"_clear").onclick=()=>setStyle(id,"");
+    $(id+"_pick").onclick=()=>ui.canvas.pick(id);
+  }
+  for(const id in numbers){
+    $(id).oninput=()=>{
+      if(!editable()||$(id).validity?.valid===false)return;
+      const before=snapshot(),b=state.page.blocks[state.sel],raw=$(id).value;
+      if(raw===""||Number(raw)===numbers[id])delete b[id];
+      else b[id]=Number(raw);
+      record(before);
+      if(id==="angle")ui.canvas.boxes();
+    };
+    $(id).onchange=()=>{if($(id).reportValidity?.()===false)showStyle(state.page.blocks[state.sel])};
+  }
   function inspect(){
     ui.canvas.boxes();$("tabs").replaceChildren();
     state.page?.blocks.forEach((b,i)=>{
@@ -74,6 +126,7 @@ export function createEditor(ui){
     let b=state.page?.blocks[state.sel];
     $("edit").hidden=!b;$("nodata").hidden=!!b;
     if(b){
+      showStyle(b);
       $("orderLabel").textContent="阅读顺序 "+(state.sel+1)+" / "+state.page.blocks.length;
       ids.forEach(id=>{
         if(id==="keep")$(id).checked=!!b.keep;
@@ -115,6 +168,7 @@ export function createEditor(ui){
   $("backend").onchange=()=>edit(()=>{backend=$("backend").value});
   function remove(){
     if(!state.page?.blocks.length)return;
+    if(ui.canvas.picking)ui.canvas.drawing(false);
     edit(()=>{
       state.page.blocks.splice(state.sel,1);
       state.sel=Math.max(0,state.sel-1);
@@ -155,5 +209,5 @@ export function createEditor(ui){
     $("count").textContent=b.zh.length+" 字";$("zh").disabled=!!b.keep;record(before);
   };
 
-  return {inspect,snapshot,restore,record,saved,buttons,select,undo,redo,remove};
+  return {inspect,snapshot,restore,record,saved,buttons,select,undo,redo,remove,loadFonts,setStyle,validStyle};
 }

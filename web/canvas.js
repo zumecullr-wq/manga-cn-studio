@@ -34,7 +34,8 @@ export function createCanvas(ui){
   const camera=middle();
   const panes=[$("sourcePane"),$("resultPane")];
   let mode="both",draw=false,space=false,gesture=null;
-  let brush=null,brushSize=24;
+  let brush=null,brushSize=24,picker=null;
+  const colorTargets=["text_color","stroke_color","plate_color"];
   const layer=$("brushLayer");
   function surface(){
     const {width,height}=state.page;
@@ -139,19 +140,31 @@ export function createCanvas(ui){
     $("boxes").replaceChildren();
     const selected=page?.blocks[sel];
     $("highlight").hidden=!selected;
-    if(selected)Object.assign($("highlight").style,boxStyle(selected.bbox));
+    const rotation=selected?.angle?"rotate("+selected.angle+"deg)":"";
+    if(selected){
+      const style=$("highlight").style;
+      Object.assign(style,boxStyle(selected.bbox));
+      if(rotation||style.transform)style.transform=rotation;
+    }
     page?.blocks.forEach((b,i)=>{
       const el=element("div","","box"+(i===sel?" selected":""));
       el.dataset.i=i;el.title=b.ja;
       Object.assign(el.style,boxStyle(b.bbox));
+      if(i===sel&&rotation)el.style.transform=rotation;
       el.append(element("em",i+1));if(i===sel)el.append(element("i",""));
       $("boxes").append(el);
     });
   }
-  function drawing(on,tool=null){
-    if((on||tool)&&mode==="result")view("both");
+  function drawing(on,tool=null,color=null){
+    if((on||tool||color)&&mode==="result")view("both");
     draw=on;
     brush=tool;
+    picker=color;
+    for(const id of colorTargets){
+      $(id+"_pick").classList.toggle("active",picker===id);
+      $(id+"_pick").setAttribute("aria-pressed",String(picker===id));
+    }
+    $("paper").classList.toggle("picking",!!picker);
     for(const id of ["repair","restore"]){
       $(id).classList.toggle("active",brush===id);
       $(id).setAttribute("aria-pressed",String(brush===id));
@@ -166,6 +179,30 @@ export function createCanvas(ui){
     if(draw)toast("在原图上拖出文字框");
   }
   $("draw").onclick=toggleDraw;
+  function pick(id){
+    if(!state.page?.blocks[state.sel]||state.busy||gesture||!colorTargets.includes(id))return;
+    drawing(false,null,picker===id?null:id);
+    if(picker)toast("点击左侧原图取色 · Esc 退出");
+  }
+  function sample(e){
+    const source=$("source"),rect=$("paper").getBoundingClientRect();
+    if(!source.complete||!source.naturalWidth||!rect.width||!rect.height){
+      toast("请等待原图加载完成");return;
+    }
+    const pixel=(v,offset,length,n)=>clamp(Math.floor((v-offset)*n/length),0,n-1);
+    const x=pixel(e.clientX,rect.left,rect.width,source.naturalWidth);
+    const y=pixel(e.clientY,rect.top,rect.height,source.naturalHeight);
+    const swatch=env.document.createElement("canvas");
+    swatch.width=swatch.height=1;
+    const ctx=swatch.getContext("2d");
+    ctx.drawImage(source,x,y,1,1,0,0,1,1);
+    const rgb=ctx.getImageData(0,0,1,1).data;
+    const value="#"+[...rgb.slice(0,3)].map(v=>v.toString(16).padStart(2,"0")).join("");
+    const id=picker;
+    drawing(false);
+    ui.editor.setStyle(id,value);
+    toast("已取色 "+value);
+  }
   function toggleBrush(tool){
     if(!state.page||state.busy||gesture)return;
     drawing(false,brush===tool?null:tool);
@@ -194,6 +231,8 @@ export function createCanvas(ui){
       $("boards").classList.add("panning");
     }else if(pane!==panes[0]||e.button!==0||!e.target.closest("#paper")){
       return;
+    }else if(picker){
+      e.preventDefault();sample(e);return;
     }else if(brush){
       env.document.activeElement?.blur();
       if(!startStroke(e))return;
@@ -232,7 +271,11 @@ export function createCanvas(ui){
     const [x,y]=point(e),[a,b,c,d]=g.original,w=c-a,h=d-b;
     const {page,sel}=state,block=page.blocks[sel];
     if(g.type==="new")block.bbox=[Math.min(x,a),Math.min(y,b),Math.max(x,a),Math.max(y,b)];
-    else if(g.type==="size")block.bbox=[a,b,clamp(x,a+4,page.width),clamp(y,b+4,page.height)];
+    else if(g.type==="size"){
+      // A rotated handle is offset from the actual bottom-right corner.
+      const r=block.angle?c+x-g.x:x,dest=block.angle?d+y-g.y:y;
+      block.bbox=[a,b,clamp(r,a+4,page.width),clamp(dest,b+4,page.height)];
+    }
     else{
       const l=clamp(a+x-g.x,0,page.width-w),t=clamp(b+y-g.y,0,page.height-h);
       block.bbox=[l,t,l+w,t+h];
@@ -276,6 +319,7 @@ export function createCanvas(ui){
   }
   env.addEventListener("blur",()=>{setSpace(false);finish(null,true)});
   function cancel(){finish(null,true);drawing(false)}
-  return {camera,layout,boxes,fit,view,drawing,toggleDraw,setSpace,toggleBrush,paintStrokes,cancel,
+  return {camera,layout,boxes,fit,view,drawing,toggleDraw,setSpace,toggleBrush,paintStrokes,cancel,pick,
+          get picking(){return !!picker},
           get active(){return !!gesture},reset(){gesture=null;setSpace(false);drawing(false);fit()}};
 }

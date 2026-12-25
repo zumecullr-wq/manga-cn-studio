@@ -18,6 +18,8 @@ See config.example.json for every key.
 from __future__ import annotations
 
 import book
+import block_style
+import translation_memory
 from functools import lru_cache
 import hashlib
 from pathlib import Path
@@ -72,8 +74,9 @@ DEFAULT_CONFIG = {
     ],
     # Output image format: "png" (lossless, zero text noise) or "jpg" (compact, quality=95)
     "output_format": "png",
-    # Characters that trigger automatic bold switching for emphatic/questioning dialogue
-    "bold_triggers": ["！", "？", "!", "?"],
+    # Characters that trigger automatic bold switching for emphatic/shout dialogue
+    # (calm single '?' questions stay Regular; '!?' / '！' switch to Medium)
+    "bold_triggers": ["！", "!", "？！", "！？", "?!", "!?"],
     "bold_size_threshold": 34,
     # Rendering typography controls (inspired by manga-image-translator & Sakura reference)
     "font_size_scale": 1.05,
@@ -161,6 +164,26 @@ _NO_LINE_END = set("（「『【《〈（［｛︵﹁﹃︹︻︽︿﹇︷")
 
 _FONT_CACHE: dict[tuple[str, int], ImageFont.FreeTypeFont] = {}
 _FT_FACE_CACHE: dict[str, Optional[object]] = {}
+_GLYPH_INK_CACHE: dict[tuple[str, int, str], Optional[tuple[int, int, int, int]]] = {}
+
+
+def _glyph_ink_bbox(cf: ImageFont.FreeTypeFont, ch: str) -> Optional[tuple[int, int, int, int]]:
+    """Measure true rasterized pixel ink bounds relative to (0, 0) draw origin.
+
+    Pillow's ImageDraw.textbbox() returns the full-em advance box for CJK punctuation
+    (e.g. U+FF1F '？' or U+FE10 '︐'), hiding large horizontal sidebearings.
+    """
+    key = (str(getattr(cf, "path", "")), int(getattr(cf, "size", 0)), ch)
+    if key in _GLYPH_INK_CACHE:
+        return _GLYPH_INK_CACHE[key]
+    sz = max(16, int(getattr(cf, "size", 24)))
+    pad = sz
+    canvas = Image.new("L", (sz * 3, sz * 3), 0)
+    ImageDraw.Draw(canvas).text((pad, pad), ch, font=cf, fill=255)
+    bb = canvas.getbbox()
+    res = (bb[0] - pad, bb[1] - pad, bb[2] - pad, bb[3] - pad) if bb else None
+    _GLYPH_INK_CACHE[key] = res
+    return res
 
 
 def get_font(font_path: str, size: int) -> ImageFont.FreeTypeFont:
@@ -293,31 +316,65 @@ RENDER_FIELDS = ("bbox","lines","vert","size","manual","fg","bg","keep","directi
 RENDER_SETTINGS = ("bg_light_threshold","white_threshold","mask_dilation_offset","erase_pad",
                    "font_size_scale","font_size_offset","font_size_minimum","font_size_maximum",
                    "stroke_width","render_direction","bold_size_threshold","bold_triggers",
-                   "title_complex_bg_bubble","inpainting_size")
+                   "title_complex_bg_bubble","unify_page_dialogue_size","inpainting_size")
 
 
 def compute_render_key(source_digest, blocks, values, backend, fmt, *, mask_digest=None,
                        overlay_digest=None, font_digests=(), settings=None, detector=None,
-                       retouch_digest=None):
+                       retouch_digest=None, protected_terms=None):
     """Pure pixel-input fingerprint shared by CLI and Studio. Order is significant."""
     values = {str(i):v for i,v in (values or {}).items()}
-    visible = [({k:b[k] for k in RENDER_FIELDS if k in b}, values.get(str(i),""))
+    visible = [({k:b[k] for k in RENDER_FIELDS if k in b} | block_style.clean(b,check_font=False),
+                values.get(str(i),""))
                for i,b in enumerate(blocks)]
     options = {k:v for k,v in (settings or {}).items() if k in RENDER_SETTINGS}
     inputs = [LAYOUT_VERSION, source_digest, mask_digest, overlay_digest, detector,
               visible, font_digests, options, backend, fmt.lower().lstrip(".")]
     if retouch_digest:
         inputs.append(retouch_digest)  # Never invalidate untouched legacy pages.
+    if protected_terms:
+        inputs.append(["protected_terms", sorted(protected_terms)])
     return book.digest(inputs)
 
 
-def page_render_key(cfg, rec, blocks, values, backend, fmt, source_digest):
+def confirmed_layout_terms(memory):
+    names = (row["zh"].strip() for row in memory.get("entries",{}).values()
+             if row.get("auto") is False and isinstance(row.get("zh"),str))
+    return frozenset(normalise_punctuation(name) for name in names
+                     if 2 <= len(name) <= 8 and any(c.isalnum() for c in name))
+
+
+def page_protected_terms(cfg, blocks, values, protected_terms=None):
+    """Use the same project snapshot for measurement, lettering and cache keys."""
+    if protected_terms is None:
+        protected_terms = cfg.get("protected_terms")
+    if protected_terms is None and cfg.get("book_dir"):
+        # CLI rendering may run without Studio's in-memory glossary.
+        protected_terms = confirmed_layout_terms(book.read_json(translation_memory.path(cfg)))
+    if not protected_terms:
+        return frozenset()
+    terms = frozenset(protected_terms)
+    hits = set()
+    for i,b in enumerate(blocks):
+        if b.get("keep") or b.get("cover_mode"):
+            continue
+        text = normalise_punctuation((values or {}).get(str(i),(values or {}).get(i,"")))
+        hits.update(_term_spans(text,terms).values())
+    return frozenset(hits)
+
+
+def page_render_key(cfg, rec, blocks, values, backend, fmt, source_digest, protected_terms=None):
     fonts = [cfg.get(k) for k in ("font_body","font_bold","font_title")]
     fonts.extend(cfg.get("font_fallback") or [])
+    selected = sorted({b["font"] for b in blocks if b.get("font")})
+    if selected:
+        files = block_style.font_files()
+        fonts.extend(files.get(name) for name in selected)
     strokes = rec.get("retouch_strokes",[])
     masks = {k:v["sha256"] for k,v in rec.get("overrides",{}).items()}
     return compute_render_key(
         source_digest, blocks, values, backend, fmt, settings=cfg, detector=rec.get("backend"),
+        protected_terms=page_protected_terms(cfg,blocks,values,protected_terms),
         font_digests=[_asset_digest(p,font=True) for p in fonts],
         mask_digest=_asset_digest(rec.get("mask_raw_path")),
         retouch_digest=book.digest(["brush-1",strokes,masks]) if strokes or masks else None,
@@ -675,11 +732,114 @@ def expand_white(im: Image.Image, box, pad: int = 8) -> tuple:
 # Typography: Kinsoku line-breaking + horizontal/vertical CJK with glyph fallback
 # --------------------------------------------------------------------------
 
-def _wrap_vertical_kinsoku(vtext: str, cap: int) -> list[str]:
+_AMOUNT = re.compile(r"\d+(?:[.,]\d+)*(?:[%％‰]|日元|元|点|岁)?")
+_SENTENCE_BREAKS = frozenset("，。！？、；：…︐︒︑︓︔︙")
+
+
+def _term_spans(text, terms, digits=None):
+    """Leftmost longest match, indexed in the original (possibly compacted) string."""
+    spans = {}
+    if not terms:
+        return spans
+    digits = digits or {}
+    i = 0
+    while i < len(text):
+        name = ""
+        end = i
+        for j in range(i,min(i+8,len(text))):
+            part = digits.get(text[j],text[j])
+            name += part[0] if isinstance(part,tuple) else part
+            if len(name)>8:
+                break
+            if len(name)>=2 and name in terms:
+                end = j+1
+        if end>i:
+            spans[i] = text[i:end]
+            i = end
+        else:
+            i += 1
+    return spans
+
+
+def _layout_tokens(text, spans, measure, limit, digits=None):
+    """Keep names and amounts whole if they fit. Always advance at least one glyph."""
+    tokens = []
+    i = 0
+    while i<len(text):
+        token = spans.get(i)
+        if not token or measure(token)>limit:
+            amount = _AMOUNT.match(text,i)
+            if amount:
+                token = amount.group()
+            elif digits and text[i] in digits and text[i+1:i+2] in ("元","日","点","岁","%","％","‰"):
+                token = text[i:i+3] if text.startswith("日元",i+1) else text[i:i+2]
+            else:
+                token = text[i]
+        if len(token)>1 and measure(token)>limit:
+            tokens.extend(token)
+        else:
+            tokens.append(token)
+        i += len(token)
+    return tokens
+
+
+def _balanced_lines(tokens, widths, limit, hang, em):
+    """Exact suffix DP. For fixed line count and total width, minimizing sum(w²)
+    minimizes variance. Use a small sentence-break bonus and prefer longer first
+    lines on ties. Illegal boundaries are only used when no legal layout exists.
+    """
+    n = len(tokens)
+    if not n:
+        return []
+    if sum(widths)<=limit:
+        return ["".join(tokens)]
+    best = [None]*(n+1)
+    best[n] = (0,0,0,0.0)
+    following = [n]*n
+    for i in range(n-1,-1,-1):
+        width = 0.0
+        for j in range(i,n):
+            width += widths[j]
+            last = tokens[j][-1]
+            if j>i and width>limit and not (
+                    len(tokens[j])==1 and last in _NO_LINE_START and width<=limit+hang):
+                break
+            end = j+1
+            violations, lines, runt, cost = best[end]
+            if end<n:
+                violations += int(last in _NO_LINE_END or tokens[end][0] in _NO_LINE_START)
+                if last in _SENTENCE_BREAKS:
+                    cost -= 4.5*em*em
+            elif i and j==i and len(tokens[i])==1:
+                runt = 1
+            score = (violations,lines+1,runt,cost+width*width)
+            if best[i] is None or score<=best[i]:
+                best[i] = score
+                following[i] = end
+            if width>limit:
+                break
+    lines = []
+    i = 0
+    while i<n:
+        lines.append("".join(tokens[i:following[i]]))
+        i = following[i]
+    return lines
+
+
+def _wrap_vertical_kinsoku(vtext: str, cap: int, protected_terms=None, digits=None) -> list[str]:
     """Split vertical CJK text into balanced columns obeying Chinese Kinsoku (避头禁则)."""
     if not vtext:
         return []
     cap = max(1, cap)
+    if protected_terms:
+        terms = {"".join(CJK_H2V.get(ch,ch) for ch in term) for term in protected_terms}
+        spans = _term_spans(vtext,terms,digits)
+        if spans:
+            cells = {ch:v[2] for ch,v in (digits or {}).items() if isinstance(v,tuple)}
+            def units(token):
+                return sum(cells.get(ch,1) for ch in token)
+            tokens = _layout_tokens(vtext,spans,units,cap,digits)
+            return _balanced_lines(tokens,[units(t) for t in tokens],cap,1,1)
     if len(vtext) <= cap:
         return [vtext]
 
@@ -764,43 +924,31 @@ def _wrap_horizontal_kinsoku(
     font_path: str,
     size: int,
     fallback_paths: Optional[list[str]] = None,
+    protected_terms=None,
 ) -> list[str]:
-    dummy = ImageDraw.Draw(Image.new("RGB", (1, 1)))
-    lines: list[str] = []
-    cur = ""
-    cur_w = 0.0
+    if not text:
+        return []
+    # The renderer positions glyphs individually, including fallback faces.
+    advances = {ch:pick_font_for_char(ch,font_path,size,fallback_paths).getlength(ch)
+                for ch in set(text)}
+
     def width(token):
-        return sum(dummy.textlength(c,font=pick_font_for_char(c,font_path,size,fallback_paths)) for c in token)
-    # Keep amounts and units together where they fit on a single line.
-    tokens=[]
-    for token in re.findall(r"\d+(?:[.,]\d+)*(?:[%％‰]|日元|元|点|岁)?|.",text,re.S):
-        if len(token)>1 and width(token)>max_w:
-            tokens.extend(token)
-        else:
-            tokens.append(token)
-    for ch in tokens:
-        cw=width(ch)
-        if cur and cur_w + cw > max_w:
-            if ch in _NO_LINE_START and cur_w + cw <= max_w * 1.12:
-                cur += ch
-                cur_w += cw
-                continue
-            if len(cur) > 1 and cur[-1] in _NO_LINE_END:
-                carry = cur[-1]
-                lines.append(cur[:-1])
-                cur = carry + ch
-                cf = pick_font_for_char(carry, font_path, size, fallback_paths)
-                cur_w = dummy.textlength(carry, font=cf) + cw
-                continue
-            lines.append(cur)
-            cur = ch
-            cur_w = cw
-        else:
-            cur += ch
-            cur_w += cw
-    if cur:
-        lines.append(cur)
-    return lines
+        return sum(advances[ch] for ch in token)
+
+    if width(text)<=max_w:
+        return [text]
+    spans = _term_spans(text,protected_terms)
+    tokens = _layout_tokens(text,spans,width,max_w)
+    return _balanced_lines(tokens,[width(t) for t in tokens],max_w,.12*max_w,size)
+
+
+def _horizontal_line_factor(size):
+    """Keep dialogue spacing through 34 px and tighten display text up to 52 px."""
+    if size<=34:
+        return 1.22
+    if size>=52:
+        return 1.08
+    return 1.22 - (size-34)*.14/18
 
 
 def text_fit(
@@ -811,15 +959,17 @@ def text_fit(
     maxsize: int = 34,
     minsize: int = 12,
     fallback_paths: Optional[list[str]] = None,
+    protected_terms=None,
 ):
     """Largest font size at which `text` wraps into w x h with Kinsoku. Returns (size, lines)."""
     for s in range(maxsize, minsize - 1, -1):
-        lines = _wrap_horizontal_kinsoku(text, w, font_path, s, fallback_paths)
-        if len(lines) * s * 1.22 <= h and all(
-            sum(pick_font_for_char(c,font_path,s,fallback_paths).getlength(c) for c in ln)<=w*1.04
+        lines = _wrap_horizontal_kinsoku(text, w, font_path, s, fallback_paths, protected_terms)
+        if len(lines) * s * _horizontal_line_factor(s) <= h and all(
+            sum(pick_font_for_char(c,font_path,s,fallback_paths).getlength(c) for c in ln)
+            <= w*(1.12 if ln[-1] in _NO_LINE_START else 1.04)
             for ln in lines):
             return s, lines
-    return minsize, _wrap_horizontal_kinsoku(text, w, font_path, minsize, fallback_paths)
+    return minsize, _wrap_horizontal_kinsoku(text, w, font_path, minsize, fallback_paths, protected_terms)
 
 
 def compute_vertical_layout(
@@ -830,9 +980,13 @@ def compute_vertical_layout(
     min_size: int = 12,
     fixed_size: Optional[int] = None,
     digits: Optional[dict] = None,
+    protected_terms=None,
 ) -> tuple[int, list[str]]:
     """Solve vertical CJK font size and Kinsoku columns without drawing."""
     vtext = "".join(CJK_H2V.get(ch, ch) for ch in text)
+
+    def wrap(cap):
+        return _wrap_vertical_kinsoku(vtext,cap,protected_terms,digits)
 
     def _col_units(col: str) -> int:
         if not digits:
@@ -846,12 +1000,12 @@ def compute_vertical_layout(
     if fixed_size is not None and fixed_size > 0:
         sz = max(10, int(fixed_size))
         py = sz * 1.03
-        cols = _wrap_vertical_kinsoku(vtext, max(1, int(h / py)))
+        cols = wrap(max(1, int(h / py)))
         # Only shrink below fixed_size if it physically cannot fit inside the box
         while sz > 10:
             py = sz * 1.03
             px = sz * 1.16
-            cols = _wrap_vertical_kinsoku(vtext, max(1, int(h / py)))
+            cols = wrap(max(1, int(h / py)))
             max_col_len = max((_col_units(col) for col in cols), default=1)
             if len(cols) * px <= w * 1.08 and max_col_len * py <= h * 1.06:
                 break
@@ -868,7 +1022,7 @@ def compute_vertical_layout(
         py = sz * 1.03
         px = sz * (1.14 if allow_tight else (1.18 if narrow_bubble else 1.28))
         cap = max(1, int(h / py))
-        c = _wrap_vertical_kinsoku(vtext, cap)
+        c = wrap(cap)
         max_col_len = max((_col_units(col) for col in c), default=1)
         fits_w = len(c) * px <= w * (1.08 if allow_tight else 1.04)
         fits_h = max_col_len * py <= h * 1.06
@@ -892,7 +1046,7 @@ def compute_vertical_layout(
             size -= 1
         if not found:
             py = size * 1.03
-            cols = _wrap_vertical_kinsoku(vtext, max(1, int(h / py)))
+            cols = wrap(max(1, int(h / py)))
 
     return size, cols
 
@@ -930,6 +1084,7 @@ def compute_auto_box_font_size(
     direction: str = "auto",
     target_font_size: Optional[int] = None,
     fallback_paths: Optional[list[str]] = None,
+    protected_terms=None,
 ) -> int:
     """Dry-run layout solver returning the exact font size `draw_auto_box` will pick."""
     text = normalise_punctuation(text)
@@ -951,10 +1106,12 @@ def compute_auto_box_font_size(
         cap_max = max(minsize, min(maxsize, int(round(target_font_size))))
     if use_vert:
         ctext, cdigits = compact_digits(text)
-        sz, _ = compute_vertical_layout(ctext, w, h, font_size=cap_max, min_size=minsize, digits=cdigits)
+        sz, _ = compute_vertical_layout(ctext, w, h, font_size=cap_max, min_size=minsize, digits=cdigits,
+                                        protected_terms=protected_terms)
         return sz
     sz, _ = text_fit(
-        text, w, h, font_path, maxsize=cap_max, minsize=min(minsize, 12), fallback_paths=fallback_paths
+        text, w, h, font_path, maxsize=cap_max, minsize=min(minsize, 12), fallback_paths=fallback_paths,
+        protected_terms=protected_terms
     )
     return sz
 
@@ -978,6 +1135,8 @@ def draw_auto_box(
     fixed_font_size: Optional[int] = None,
     v_align: str = "auto",
     fallback_paths: Optional[list[str]] = None,
+    explicit_stroke: Optional[int] = None,
+    protected_terms=None,
 ) -> Image.Image:
     """Render translated Chinese text cleanly inside `box`."""
     text = normalise_punctuation(text)
@@ -1023,6 +1182,8 @@ def draw_auto_box(
 
     # White bubbles look sharpest with NO redundant stroke; dark art gets proportional soft outline
     def _calc_stroke(sz: int) -> int:
+        if explicit_stroke is not None:
+            return explicit_stroke
         if light:
             return 0
         if stroke_width > 0:
@@ -1043,18 +1204,20 @@ def draw_auto_box(
             stroke_width=_calc_stroke(cap_max),
             stroke_fill=stroke_color,
             v_align=eff_valign,
-            proportional_stroke=(not light and stroke_width <= 0),
+            proportional_stroke=(explicit_stroke is None and not light and stroke_width <= 0),
             fallback_paths=fallback_paths,
             fixed_size=fixed_font_size,
+            protected_terms=protected_terms,
         )
 
     s, lines = text_fit(
         text, w, h, font_path, maxsize=cap_max,
-        minsize=cap_max if fixed_font_size else min(minsize, 12), fallback_paths=fallback_paths
+        minsize=cap_max if fixed_font_size else min(minsize, 12), fallback_paths=fallback_paths,
+        protected_terms=protected_terms
     )
     eff_stroke = _calc_stroke(s)
     d = ImageDraw.Draw(im)
-    lh = s * 1.22
+    lh = s * _horizontal_line_factor(s)
     total = len(lines) * lh
     cy = ty0 + max(0.0, (h - total) / 2.0)
     for ln in lines:
@@ -1090,6 +1253,7 @@ def draw_vertical_text(
     proportional_stroke: bool = False,
     fallback_paths: Optional[list[str]] = None,
     fixed_size: Optional[int] = None,
+    protected_terms=None,
 ) -> Image.Image:
     """Draw vertical CJK columns inside box, right-to-left, with Kinsoku & glyph fallback."""
     x0, y0, x1, y1 = [int(v) for v in box]
@@ -1099,7 +1263,8 @@ def draw_vertical_text(
 
     text, digits = compact_digits(text)
     size, cols = compute_vertical_layout(
-        text, w, h, font_size=font_size, min_size=min_size, fixed_size=fixed_size, digits=digits
+        text, w, h, font_size=font_size, min_size=min_size, fixed_size=fixed_size, digits=digits,
+        protected_terms=protected_terms
     )
 
     eff_stroke = max(2, min(4, int(round(size * 0.11)))) if proportional_stroke else stroke_width
@@ -1187,8 +1352,9 @@ def draw_vertical_text(
                 continue
             cf = pick_font_for_char(ch, font_path, size, fallback_paths)
             if ch in _VERT_CENTER_PUNCT:
-                left, top, right, bottom = d.textbbox((0, 0), ch, font=cf)
-                if right > left and bottom > top:
+                ink = _glyph_ink_bbox(cf, ch)
+                if ink is not None:
+                    left, top, right, bottom = ink
                     dx = cx - (left + right) / 2.0
                     dy = cy + pitch_y / 2.0 - (top + bottom) / 2.0
                 else:

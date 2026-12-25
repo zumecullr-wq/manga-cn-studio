@@ -17,6 +17,7 @@ import zipfile
 from PIL import Image
 import book
 import retouch
+import block_style
 
 MAX_PAGES = 1000
 MAX_INPUT = 1024**3
@@ -227,9 +228,15 @@ def scrub(data):
 def page_copy(data):
     page = fields(data,"width height blocks revision status warnings schema_version source_digest render_key backend "
                        "retouch_strokes retouch_digest overrides")
+    for b in page["blocks"]:
+        try:
+            block_style.clean(b)
+        except ValueError as exc:
+            raise ArchiveError(str(exc)) from exc
     page["blocks"] = [fields(b,"bbox ocr_id ja zh direction fixed_size bold fill keep review checked speaker "
                              "translation_review translation_checked manual vert size prob block_id zh_source "
-                             "locked source_changed review_key fg bg") for b in page["blocks"]]
+                             "locked source_changed review_key fg bg font angle text_color stroke_color "
+                             "plate_color stroke_width cover_mode stroke_ratio") for b in page["blocks"]]
     return page
 
 

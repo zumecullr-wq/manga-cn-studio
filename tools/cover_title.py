@@ -49,20 +49,37 @@ def hex_rgb(v: str, default=(255, 255, 255)):
         return default
 
 
+def title_layer(text, color, font_path, stroke_ratio, target=None, *, size=200,
+                stroke_color=(0, 0, 0), stroke_width=None, legacy=False):
+    """Return transparent lettering. Preserve the original CLI canvas and offsets."""
+    f = ImageFont.truetype(font_path, size)
+    stroke = int(size * stroke_ratio) if stroke_width is None else stroke_width
+    if legacy:
+        pad = stroke + 20
+        dims = (max(1, size * len(text)) + 2 * pad, size + 2 * pad)
+        origin = (pad, pad)
+    else:
+        measure = ImageDraw.Draw(Image.new("L", (1, 1)))
+        l, t, r, b = measure.textbbox((0, 0), text, font=f, stroke_width=stroke)
+        dims = (max(1, r-l), max(1, b-t))
+        if dims[0] * dims[1] > 16000000:
+            raise ValueError("封面文字过长，请拆分文字框")
+        origin = (-l, -t)
+    tmp = Image.new("RGBA", dims)
+    td = ImageDraw.Draw(tmp)
+    td.text(origin, text, font=f, fill=color, stroke_width=stroke, stroke_fill=stroke_color)
+    tmp = tmp.crop(tmp.getbbox())
+    return tmp.resize(target, Image.LANCZOS) if target else tmp
+
+
 def draw_fitted(im: Image.Image, text: str, bbox, color, font_path: str,
                 stroke_ratio: float = 0.14, keep_size: int | None = None):
     x0, y0, x1, y1 = bbox
-    size = 200
-    f = ImageFont.truetype(font_path, size)
-    stroke = int(size * stroke_ratio)
-    pad = stroke + 20
-    tmp = Image.new("RGBA", (max(1, size * len(text)) + 2 * pad, size + 2 * pad), (0, 0, 0, 0))
-    td = ImageDraw.Draw(tmp)
-    td.text((pad, pad), text, font=f, fill=color, stroke_width=stroke, stroke_fill=(0, 0, 0))
-    tmp = tmp.crop(tmp.getbbox())
+    target = (max(1, x1 - x0), max(1, y1 - y0))
+    tmp = title_layer(text, color, font_path, stroke_ratio, None if keep_size else target, legacy=True)
     if keep_size:
         f2 = ImageFont.truetype(font_path, keep_size)
-        w = int(td.textlength(text, font=f2))
+        w = int(ImageDraw.Draw(tmp).textlength(text, font=f2))
         layer = Image.new("RGBA", (w + 4, keep_size + 6), (0, 0, 0, 0))
         ld = ImageDraw.Draw(layer)
         ld.text((2, 0), text, font=f2, fill=color)
@@ -72,8 +89,6 @@ def draw_fitted(im: Image.Image, text: str, bbox, color, font_path: str,
         py = y0 + max(0, ((y1 - y0) - layer.height) // 2)
         im.paste(layer, (px, py), layer)
         return
-    tw, th = max(1, x1 - x0), max(1, y1 - y0)
-    tmp = tmp.resize((tw, th), Image.LANCZOS)
     im.paste(tmp, (x0, y0), tmp)
 
 

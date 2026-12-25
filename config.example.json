@@ -21,11 +21,14 @@
   ],
   "bold_triggers": [
     "！",
-    "？",
     "!",
-    "?"
+    "？！",
+    "！？",
+    "?!",
+    "!?"
   ],
   "bold_size_threshold": 34,
+  "unify_page_dialogue_size": true,
   "font_size_scale": 1.05,
   "font_size_offset": 2,
   "font_size_minimum": 16,

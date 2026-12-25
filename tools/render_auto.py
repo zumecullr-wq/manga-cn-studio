@@ -33,6 +33,8 @@ from PIL import Image, ImageFilter, ImageDraw
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import book
 import retouch
+import block_style
+import cover_title
 import manga_layout as layout
 import common as C  # noqa: E402
 
@@ -271,6 +273,7 @@ def render_page(
     if reason:
         raise ValueError(reason)
     blocks = C.blocks_of(rec, cfg)
+    protected_terms = C.page_protected_terms(cfg,blocks,zh_map)
 
     with Image.open(C.src_path(cfg, name)) as source:
         src_im = source.convert("RGB")
@@ -408,7 +411,13 @@ def render_page(
         light = _block_is_light_on_clean(clean_gray, b, light_thr)
         bubble_mask = None
         cid = None
-        if i in paper:
+        custom = block_style.clean(b, check_font=False)
+        if custom:
+            box = tuple(b["bbox"])
+            if custom.get("plate_color"):
+                rgb = cover_title.hex_rgb(custom["plate_color"])
+                light = sum(a*k for a,k in zip(rgb,(.299,.587,.114))) > light_thr
+        elif i in paper:
             box=paper[i]["box"]
             cid=paper[i]["cid"]
             light=True
@@ -434,7 +443,7 @@ def render_page(
 
         fg_col, stroke_col = _sample_stroke_color(src_rgb, raw_mask, b, light)
         job = {
-            "box": box, "index": i, "style": b,
+            "box": box, "index": i, "style": b, "custom": custom,
             "text": text,
             "light": light,
             "cid": cid if light else None,
@@ -462,10 +471,15 @@ def render_page(
     title_font = cfg.get("font_title", C.DEFAULT_CONFIG["font_title"])
     bold_size_thr = float(cfg.get("bold_size_threshold", 34))
     title_complex_bg_bubble = bool(cfg.get("title_complex_bg_bubble", True))
+    unify_page_dialogue = bool(cfg.get("unify_page_dialogue_size", True))
     page_sizes = [j["size"] for j in render_jobs] or [22.0]
     page_median_size = float(np.median(page_sizes))
+    # Prevent minor OCR size jitter (e.g. 32 vs 35px) from flipping normal dialogue to bold
+    eff_bold_size_thr = bold_size_thr if len(render_jobs) <= 1 else max(bold_size_thr, page_median_size * 1.25)
 
+    fonts = block_style.font_files() if any(j["custom"].get("font") for j in render_jobs) else {}
     for job in render_jobs:
+        custom = job["custom"]
         clean_text = C.normalise_punctuation(job["text"])
         job["clean_text"] = clean_text
         in_paper = job["index"] in paper
@@ -473,9 +487,10 @@ def render_page(
         if job["is_title"] and title_font and os.path.exists(title_font):
             job["font_path"] = title_font
         else:
-            job["font_path"] = C.select_body_font(clean_text, cfg, base_size=job["size"])
+            sel_cfg = cfg if eff_bold_size_thr == bold_size_thr else {**cfg, "bold_size_threshold": eff_bold_size_thr}
+            job["font_path"] = C.select_body_font(clean_text, sel_cfg, base_size=job["size"])
         job["title_bubble"] = (
-            job["is_title"]
+            job["is_title"] and not custom.get("plate_color") and not custom.get("cover_mode")
             and (not in_paper)
             and (not job["light"])
             and title_complex_bg_bubble
@@ -511,6 +526,75 @@ def render_page(
             job["target_sz"] = max(font_min, min(96, round(job["size"] * scale_k)))
         if job["style"].get("bold"):
             job["font_path"] = bold_font
+        if custom.get("cover_mode"):
+            job["font_path"] = title_font
+        if custom.get("font"):
+            chosen = fonts.get(custom["font"])
+            if chosen is None:
+                warnings.append(f"文字块 {job['index']+1} 缺少字体 {custom['font']}，已回退到正文字体")
+            job["font_path"] = str(chosen) if chosen else body_font
+        for field, color in (("text_color","fg_color"), ("stroke_color","stroke_color")):
+            if field in custom:
+                job[color] = cover_title.hex_rgb(custom[field])
+        job["page_cap_sz"] = None
+
+    # Unify normal dialogue font size across independent bubbles on the same page (Direction A + C):
+    # - Anchor to page median OCR size so minor OCR jitter (e.g. 32 vs 35px) doesn't cause drift
+    # - Keep short exclamations (<=4 chars with !/！), shouts (>=1.25x median), whispers (<=0.78x),
+    #   titles, manual fixed_size, and custom cover/font styles exempt
+    # - Bubbles with redundant room align down to the page's unified base size; ultra-long bubbles
+    #   still shrink independently without dragging short/normal bubbles down
+    if unify_page_dialogue and len(render_jobs) >= 2:
+        normal_jobs = []
+        for job in render_jobs:
+            ct = job["clean_text"]
+            is_short_exclaim = len(ct) <= 4 and ("！" in ct or "!" in ct)
+            in_normal_size_band = (page_median_size * 0.78) <= job["size"] <= (page_median_size * 1.25)
+            if (
+                job["light"]
+                and not job["is_title"]
+                and not job["fixed_sz"]
+                and not job["custom"]
+                and not job["style"].get("bold")
+                and not is_short_exclaim
+                and in_normal_size_band
+            ):
+                normal_jobs.append(job)
+        if len(normal_jobs) >= 2:
+            if is_mit_ocr:
+                page_cap = max(font_min, min(font_max, round(page_median_size * 0.94)))
+            else:
+                page_cap = max(font_min, min(font_max, int(round(page_median_size * font_scale)) + font_offset))
+            fitted_pairs = []
+            for job in normal_jobs:
+                eff_max = max(font_max, page_cap) if (is_mit_ocr and not job["style"].get("manual")) else font_max
+                fsz = C.compute_auto_box_font_size(
+                    job["box"],
+                    job["clean_text"],
+                    font_path=job["font_path"],
+                    pad_ratio=job["pad_ratio"],
+                    maxsize=eff_max,
+                    minsize=font_min,
+                    direction=job["direction"],
+                    target_font_size=page_cap,
+                    fallback_paths=fallbacks,
+                    protected_terms=protected_terms,
+                )
+                fitted_pairs.append((job, fsz))
+            med_len = float(np.median([len(j["clean_text"]) for j in normal_jobs]))
+            core = [
+                fsz for j, fsz in fitted_pairs
+                if len(j["clean_text"]) <= max(14.0, med_len * 1.8)
+                and fsz >= max(font_min, round(page_cap * 0.72))
+            ]
+            if len(core) >= 2:
+                page_base_sz = min(core)
+            else:
+                page_base_sz = max(font_min, int(round(float(np.percentile([f for _, f in fitted_pairs], 25)))))
+            for job, fsz in fitted_pairs:
+                if fsz >= page_base_sz:
+                    job["target_sz"] = page_base_sz
+                    job["page_cap_sz"] = page_base_sz
 
     # Unify font weight & exact pixel font size across all sub-chambers of the same speech bubble (same `cid`)
     cid_groups: dict[int, list[dict]] = {}
@@ -549,6 +633,7 @@ def render_page(
                 direction=j["direction"],
                 target_font_size=j["target_sz"],
                 fallback_paths=fallbacks,
+                protected_terms=protected_terms,
             )
             for j in group
         ]
@@ -560,6 +645,9 @@ def render_page(
         x, y, r, d = map(int, job["box"])
         if min(r-x,d-y) < 12:
             return
+        if job["custom"].get("plate_color"):
+            im.paste(job["custom"]["plate_color"], (x,y,r,d))
+            return
         if job.get("title_bubble"):
             pad_b = max(6, min(14, round(job["size"] * 0.22)))
             bx0, by0 = max(0, x - pad_b), max(0, y - pad_b)
@@ -567,18 +655,72 @@ def render_page(
             ImageDraw.Draw(im).rounded_rectangle(
                 (bx0, by0, bx1, by1), radius=12, fill=(255, 255, 255), outline=(28, 28, 28), width=2
             )
-        elif not is_mit_ocr and not transparent_bg and job["light"] and not job["style"].get("manual"):
+        elif (not job["custom"] and not is_mit_ocr and not transparent_bg
+              and job["light"] and not job["style"].get("manual")):
             mask = job["bubble_mask"]
             if mask is not None:
                 im.paste("white", (0, 0, im.width, im.height), Image.fromarray(mask))
             else:
                 ImageDraw.Draw(im).rounded_rectangle((x,y,r-1,d-1), radius=6, fill="white")
-    # Finish all erasure before restoring artwork. Keep the original ordering
-    # for pages without overrides so their existing render keys stay valid.
-    if restore is not None:
+    # Finish plates before lettering, including when a plate overlaps an earlier
+    # title. Preserve the original ordering for legacy pages without overrides.
+    backgrounds_first = restore is not None or any(j["custom"].get("plate_color") for j in render_jobs)
+    if backgrounds_first:
         for job in render_jobs:
             draw_background(job)
+    if restore is not None:
         im.paste(src_im,(0,0),Image.fromarray(restore))
+
+    def lettering(job, w, h):
+        custom = job["custom"]
+        if custom.get("cover_mode"):
+            fixed = job["fixed_sz"]
+            width = custom.get("stroke_width")
+            # Stretch first for an explicit pixel outline. A proportional outline
+            # instead stretches with the letters, like cover_title's CLI.
+            border = width if width and not fixed else 0
+            target = (max(1,w-2*border), max(1,h-2*border))
+            title = cover_title.title_layer(
+                job["clean_text"], job["fg_color"], job["font_path"], custom.get("stroke_ratio", .14),
+                None if fixed else target, size=fixed or 200, stroke_color=job["stroke_color"],
+                stroke_width=0 if border else width)
+            if not border:
+                return title
+            alpha = np.pad(np.asarray(title.getchannel("A")), border)
+            kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2*border+1,)*2)
+            outlined = Image.new("RGBA", (alpha.shape[1],alpha.shape[0]), job["stroke_color"])
+            outlined.putalpha(Image.fromarray(cv2.dilate(alpha,kernel)))
+            outlined.alpha_composite(title,(border,border))
+            return outlined
+        margin = 112
+        layer = Image.new("RGBA", (w+2*margin, h+2*margin))
+        cap_max = max(font_max, job["target_sz"]) if is_mit_ocr and not job["style"].get("manual") else font_max
+        if job.get("page_cap_sz"):
+            cap_max = min(cap_max, job["page_cap_sz"])
+        C.draw_auto_box(
+            layer,
+            (margin, margin, margin+w, margin+h),
+            job["clean_text"],
+            light=job["light"],
+            font_path=job["font_path"],
+            pad_ratio=job["pad_ratio"],
+            maxsize=cap_max,
+            minsize=font_min,
+            direction=job["direction"],
+            transparent_bg=True,
+            bubble_mask=job["bubble_mask"],
+            fg_color=job["fg_color"],
+            stroke_color=job["stroke_color"],
+            stroke_width=stroke_w,
+            explicit_stroke=custom.get("stroke_width"),
+            target_font_size=job["target_sz"],
+            fixed_font_size=job["fixed_sz"],
+            v_align=job["v_align"],
+            fallback_paths=fallbacks,
+            protected_terms=protected_terms,
+        )
+
+        return layer
 
     # Chinese glyphs are always composited above restored pixels.
     for job in render_jobs:
@@ -587,37 +729,19 @@ def render_page(
         if min(w,h)<12:
             warnings.append(f"文字块 {job['index']+1} 太小")
             continue
-        if restore is None:
+        if not backgrounds_first:
             draw_background(job)
-        margin = 112
-        layer = Image.new("RGBA", (w+2*margin, h+2*margin))
-        C.draw_auto_box(
-            layer,
-            (margin, margin, margin+w, margin+h),
-            job["clean_text"],
-            light=job["light"],
-            font_path=job["font_path"],
-            pad_ratio=job["pad_ratio"],
-            maxsize=max(font_max,job["target_sz"]) if is_mit_ocr and not job["style"].get("manual") else font_max,
-            minsize=font_min,
-            direction=job["direction"],
-            transparent_bg=True,
-            bubble_mask=job["bubble_mask"],
-            fg_color=job["fg_color"],
-            stroke_color=job["stroke_color"],
-            stroke_width=stroke_w,
-            target_font_size=job["target_sz"],
-            fixed_font_size=job["fixed_sz"],
-            v_align=job["v_align"],
-            fallback_paths=fallbacks,
-        )
-
+        layer = lettering(job,w,h)
         bounds = layer.getbbox()
         if not bounds:
             warnings.append(f"文字块 {job['index']+1} 无法排版")
             continue
         ink=layer.crop(bounds)
-        if ink.width>w or ink.height>h:
+        angle = job["custom"].get("angle",0)
+        oversized = ink.width>w or ink.height>h
+        if angle:
+            ink = ink.rotate(-angle, resample=Image.Resampling.BICUBIC, expand=True)
+        elif not job["custom"].get("cover_mode") and oversized:
             scale=min(w/ink.width,h/ink.height)
             if scale>=.88 and not job["style"].get("fixed_size"):
                 ink=ink.resize((max(1,int(ink.width*scale)),max(1,int(ink.height*scale))),Image.Resampling.LANCZOS)
@@ -627,6 +751,12 @@ def render_page(
                 ink=ink.crop((left,0,min(left+w,ink.width),min(h,ink.height)))
         ix=x+(w-ink.width)//2
         iy=y+(h-ink.height)//2
+        if angle or job["custom"].get("cover_mode"):
+            # Rotation may intentionally extend beyond the axis-aligned frame.
+            # Count actual visible ink, not the transparent corners added by expand.
+            l,t,u,v = ink.getbbox() or (0,0,0,0)
+            if oversized or ix+l<0 or iy+t<0 or ix+u>im.width or iy+v>im.height:
+                warnings.append(f"文字块 {job['index']+1} 超出边界，请移动文字框或缩小字号")
         im.paste(ink, (ix,iy), ink)
         if "_layout_log" in cfg:
             cfg["_layout_log"].append(dict(index=job["index"],box=list(map(int,job["box"])),

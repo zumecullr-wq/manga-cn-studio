@@ -84,7 +84,7 @@ class OutsideCwd(unittest.TestCase):
                 p.touch()
         python=self.root/settings["python"]
         model=self.root/settings["model_dir"]
-        self.assertEqual(OV.model_paths(settings),(python,model))
+        self.assertEqual(OV.model_paths(settings),(python.absolute(),model.resolve()))
         with patch.object(doctor.subprocess,"run") as probe:
             probe.return_value.returncode=0
             self.assertIn("可导入",doctor.inspect_openvino(settings))
@@ -138,6 +138,13 @@ class OfflineCli(unittest.TestCase):
         argv=["cli","--config",str(self.config),"--ai-config",str(self.ai),*args]
         with patch.object(sys,"argv",argv):
             module.main()
+
+    def test_no_machine_specific_model_dir(self):
+        self.assertEqual(T.OllamaManager().models_dir,"")
+        with patch.dict(os.environ,OLLAMA_MODELS="local-models"):
+            self.assertEqual(T.OllamaManager.from_config({}).models_dir,"local-models")
+            settings = dict(models_dir="project-models")
+            self.assertEqual(T.OllamaManager.from_config(settings).models_dir,"project-models")
 
     def test_both_defaults_are_offline(self):
         for path in (None,ROOT/"ai"/"config.example.json"):

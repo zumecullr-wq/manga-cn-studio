@@ -54,9 +54,15 @@
 | CPython 3.12 x64，离线运行解释器与标准库 | 本机 `sys.base_prefix` → `runtime/python.exe`、`python312.dll`、`python3.dll`、`Lib/`、`DLLs/`、`LICENSE.txt` | 记录完整版本、来源与文件摘要，核对原发行许可及第三方声明，检查隔离路径 | 待权利人确认再分发许可 |
 | Microsoft VC14 x64，原生扩展所需运行库 | `--runtime` 指定目录中的 `msvcp140.dll`、`msvcp140_atomic_wait.dll`、`vcruntime140_threads.dll` 及 Python 目录中的 `vcruntime140.dll`、`vcruntime140_1.dll` → `runtime/` | 核对来源、产品版本、签名、架构、SHA-256 和可再分发文件清单 | 待权利人确认再分发许可 |
 | Python 依赖及内嵌动态库，推理、排版和图像处理 | 专用虚拟环境 `Lib/site-packages/` → `runtime/pkgs/` | 用 `requirements-tested.txt` 与实际包清单交叉核对，逐包收集版本、wheel 摘要、原生库、许可证及通知 | 待权利人确认再分发许可 |
-| pypdfium2，可选 PDF 页面栅格化 | 来源为 [pypdfium2](https://pypi.org/project/pypdfium2/)，可安装在 `runtime/pkgs/`。当前未设为默认依赖 | 锁定 wheel 与 PDFium 构建版本，核对摘要、随附 DLL、PDFium 和各依赖的许可证与通知 | 待权利人确认再分发许可 |
+| pypdfium2 与 PDFium，可选 PDF 导入 | [pypdfium2](https://pypi.org/project/pypdfium2/) 由 `tools/archive_io.py` 在独立进程按页调用，缺失时返回 503。PDF 导出走 Pillow | 若随包提供，锁定 wheel 与 PDFium 构建版本，核对摘要、随附 DLL、PDFium 和各依赖的许可证与通知 | 待权利人发行前确认 |
+| 网页工作台，原生 ES Modules 与 Canvas 2D | `web/` 中的 HTML、CSS 和 5 个本地模块。字体选择和离线吸管均不使用 CDN | 核对静态白名单、便携包资源及原有图标来源，确认无外部脚本、在线字体与遥测 | 待权利人发行前确认 |
+| 其他本机字体 | Studio 字体库枚举 `fonts/` 直属 OTF、TTF、TTC。Windows 系统字体只用作本机回退，工程包仅保存所选文件名 | 打包前核对实际字体目录，剔除私人或未授权字体，不能沿用三款 Noto 字体的核查结果 | 待权利人发行前确认 |
+| 可选本地翻译和系统 OCR | OpenVINO GenAI 独立环境及用户选择的模型、Ollama 本机服务及模型、Windows 日语 OCR | 单独核对模型版本、权重条款与运行时来源，不将开发机模型目录、服务或系统组件当作默认打包资源 | 待权利人发行前确认 |
+| 可选云端翻译 | DeepSeek 等兼容接口。密钥由使用者在本地管理 | 确认所用服务条款、发送文本与上下文的授权范围，发行包排除实际配置和密钥 | 待权利人发行前确认 |
 
 ## 发行与盲测材料边界
+
+- [Phase 4 核查记录](release-verification.md)列出了本机资源比对和未验证项目。以上组件均待权利人发行前确认。引擎压缩包与本地代码一致、模型与字体摘要匹配，均不能代替发行授权。历史实验使用的 PDF 拆页工具未加入工作台依赖。
 
 - 原包引擎精简了入口和后端注册，并涉及离线加载、设备映射、掩膜细化及 torchvision 参数调整。发行前保留这些差异和原始版权声明，逐项记录确认人、日期、适用版本、许可依据及随包文件位置。未核清的组件暂不纳入公开分发。
 - `docs/samples/` 来自 `tools/sample.py` 与 `tests/models_smoke.py` 的原创样页流程。公开样页只用于功能回归，不能作为独立盲测集。

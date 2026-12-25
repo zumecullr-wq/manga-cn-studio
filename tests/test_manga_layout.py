@@ -119,3 +119,75 @@ class Layout(unittest.TestCase):
         import translate_batch as TB
         self.assertTrue(TB.is_likely_sfx("JASRAC 出1311991-302", "ja", in_white_bubble=True))
         self.assertFalse(TB.is_likely_sfx("宮村さん", "ja", in_white_bubble=True))
+
+    def test_vertical_punctuation_true_ink_centered(self):
+        from PIL import Image
+        font_p = Path(__file__).resolve().parents[1] / "fonts" / "NotoSansSC-Regular.otf"
+        if not font_p.is_file():
+            self.skipTest("NotoSansSC-Regular.otf not installed")
+        def ink_center_x(text):
+            im = Image.new("L", (120, 120), 255)
+            C.draw_vertical_text(im, text, (10, 10, 110, 110), 0, str(font_p), 36, min_size=36, fixed_size=36)
+            xs = np.where(np.asarray(im) < 128)[1]
+            self.assertGreater(xs.size, 0)
+            return float(xs.min() + xs.max()) / 2.0
+        ref = ink_center_x("中")
+        for punct in ("？", "！", "，", "。", "、", "：", "…"):
+            with self.subTest(punct=punct):
+                self.assertAlmostEqual(ink_center_x(punct), ref, delta=2.0)
+
+    def test_page_dialogue_unifies_size_and_calm_question_weight(self):
+        import tempfile
+        from unittest.mock import patch
+        from PIL import Image
+        import render_auto as R
+        font_reg = Path(__file__).resolve().parents[1] / "fonts" / "NotoSansSC-Regular.otf"
+        font_med = Path(__file__).resolve().parents[1] / "fonts" / "NotoSansSC-Medium.otf"
+        if not (font_reg.is_file() and font_med.is_file()):
+            self.skipTest("Bundled NotoSansSC fonts not installed")
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            src = root / "images"
+            src.mkdir()
+            img = np.full((900, 700, 3), 50, np.uint8)
+            # Three independent white speech bubbles (similar sizes, slight OCR jitter 32 vs 35)
+            for bx0, by0, bx1, by1 in [(470, 80, 620, 310), (470, 500, 620, 780), (80, 500, 230, 760)]:
+                cv2.rectangle(img, (bx0, by0), (bx1, by1), (255, 255, 255), -1)
+            # Plus a fourth short-exclamation bubble ("住手！")
+            cv2.rectangle(img, (80, 80), (230, 310), (255, 255, 255), -1)
+            Image.fromarray(img).save(src / "001.png")
+            blocks = [
+                dict(bbox=[520, 110, 570, 280], vert=True, size=32.0, ja="雨のにおいがする。"),
+                dict(bbox=[520, 520, 570, 760], vert=True, size=32.0, ja="まだ晴れてるよ。"),
+                dict(bbox=[130, 530, 180, 710], vert=True, size=35.0, ja="傘はある？"),
+                dict(bbox=[130, 110, 180, 280], vert=True, size=36.0, ja="やめろ！"),
+            ]
+            cfg = C.load_config()
+            cfg.update(
+                src_dir=str(src),
+                out_subdir=str(root / "out"),
+                font_body=str(font_reg),
+                font_bold=str(font_med),
+                _ocr_map={"001.png": dict(file="001.png", backend="mit", blocks=blocks)},
+            )
+            seen = []
+            orig_draw = C.draw_auto_box
+            def spy_draw(*args, **kwargs):
+                seen.append((args[2], Path(kwargs["font_path"]).name, kwargs["target_font_size"], kwargs["maxsize"]))
+                return orig_draw(*args, **kwargs)
+            with patch.object(C, "draw_auto_box", side_effect=spy_draw):
+                R.render_page(
+                    cfg, "001.png",
+                    {"0": "有雨的味道。", "1": "天还没放晴呢。", "2": "你有伞吗？", "3": "住手！"},
+                    inpaint_backend="median",
+                )
+            by_text = {t: (f, tsz, msz) for t, f, tsz, msz in seen}
+            # All 3 calm normal dialogue bubbles share exact same Regular weight and unified target size
+            self.assertEqual(by_text["有雨的味道。"][0], "NotoSansSC-Regular.otf")
+            self.assertEqual(by_text["天还没放晴呢。"][0], "NotoSansSC-Regular.otf")
+            self.assertEqual(by_text["你有伞吗？"][0], "NotoSansSC-Regular.otf")
+            self.assertEqual(by_text["有雨的味道。"][1], by_text["天还没放晴呢。"][1])
+            self.assertEqual(by_text["你有伞吗？"][1], by_text["天还没放晴呢。"][1])
+            # Short exclamation "住手！" stays Medium and exempt from normal dialogue cap
+            self.assertEqual(by_text["住手！"][0], "NotoSansSC-Medium.otf")
+            self.assertGreaterEqual(by_text["住手！"][1], by_text["天还没放晴呢。"][1])

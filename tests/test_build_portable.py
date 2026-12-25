@@ -96,7 +96,7 @@ class PortableBuild(unittest.TestCase):
 
     def test_default_output_and_reusable_cache(self):
         B.build_runtime(self.crt)
-        self.assertEqual(B.release(),self.root/"dist/Manga-CN-Studio-Win64.zip")
+        self.assertEqual(B.release(), (self.root/"dist/Manga-CN-Studio-Win64.zip").resolve())
         self.assertTrue(B.release("dist/another.zip").is_file())
 
     def test_forbidden_output_before_runtime_or_preparation(self):

@@ -246,7 +246,7 @@ class OllamaManager:
         return cls(settings.get("endpoint", "http://127.0.0.1:11434"),
                    settings.get("models_dir") or os.getenv("OLLAMA_MODELS", ""))
 
-    def __init__(self, base_url: str = "http://127.0.0.1:11434", models_dir: str = r"F:\ollama_models"):
+    def __init__(self, base_url: str = "http://127.0.0.1:11434", models_dir: str = ""):
         self.base_url = base_url.rstrip("/")
         self.models_dir = models_dir
         self._proc: Optional[subprocess.Popen] = None

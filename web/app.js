@@ -136,6 +136,7 @@ export function createStudio(env){
   $("next").onclick=()=>move(1);$("prev").onclick=()=>move(-1);
   async function save(version){
     if(!state.page||state.busy||ui.canvas.active)return;
+    if(!version&&!ui.editor.validStyle())return;
     if(!version&&!state.page.blocks.length&&!env.confirm("确认本页没有需要翻译的文字？保存后将按无文字页导出。"))return;
     state.busy=true;controls();$("saveState").textContent="渲染中…";
     try{
@@ -202,6 +203,7 @@ export function createStudio(env){
       return;
     }
     const target=e.target;
+    if(key==="escape"&&canvas.picking){canvas.cancel();return}
     if(target?.isContentEditable||target?.matches?.("input,textarea,select")||state.busy||!state.page)return;
     if(key==="escape"){canvas.cancel();return}
     if(canvas.active||e.altKey||e.metaKey)return;
@@ -228,7 +230,11 @@ export function createStudio(env){
     if(key==="arrowleft")move(-1);
   };
   document.onkeyup=e=>{if(e.key===" ")canvas.setSpace(false)};
-  ui.start=()=>list(localStorage.getItem("book")).then(poll);
+  ui.start=async()=>{
+    try{await editor.loadFonts()}catch{toast("字体库加载失败，仍可使用自动字体")}
+    await list(localStorage.getItem("book"));
+    return poll();
+  };
   return ui;
 }
 

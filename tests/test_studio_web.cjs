@@ -94,12 +94,12 @@ test("真实 ES 模块入口完成初始化，静态工具和任务轮询均已�
     assert.equal(opts.headers["X-Studio"],"local");
     const route=url.split("?")[0].slice(5);
     routes.push(route);
-    const data={projects:[{id:"one",title:"测试"}],pages:[{name:"x.png",status:"待复核",revision:1}],
+    const data={fonts:{fonts:[]},projects:[{id:"one",title:"测试"}],pages:[{name:"x.png",status:"待复核",revision:1}],
                 memory:{memory:{entries:{},style:"自然口语",pages:1}},page:makePage(),job:{busy:false}};
     return {ok:true,json:async()=>data[route]};
   };
   await app.start();
-  assert.deepEqual(routes,["projects","pages","memory","page","job"]);
+  assert.deepEqual(routes,["fonts","projects","pages","memory","page","job"]);
   assert.equal(app.state.nameNow,"x.png");
   assert.equal(nodes.undo.disabled,true);
 });
@@ -787,4 +787,112 @@ test("全书清理经两次确认，只提交当前项目和页面版本快照",
   assert.equal(sent.length,0);
   await submit();
   assert.deepEqual(sent,[["/api/prune-project","POST",{id:"book",revisions:{a:2,b:0}}]]);
+});
+
+test("字体库按接口顺序加载，自动选项和缺失字体可回显",async()=>{
+  const {context,nodes,app,state}=workbench();
+  context.fetch=async(url,opts)=>{
+    assert.equal(url,"/api/fonts");assert.equal(opts.body,undefined);
+    return {ok:true,json:async()=>({fonts:[{id:"A.ttc",label:"正文"},{id:"B.otf",label:"大标题"}]})};
+  };
+  await app.editor.loadFonts();
+  assert.deepEqual(nodes.font.children.map(o=>[o.text,o.value]),[["自动",""],["正文","A.ttc"],["大标题","B.otf"]]);
+  nodes.font.value="B.otf";nodes.font.onchange();
+  assert.equal(state.page.blocks[0].font,"B.otf");assert.ok(state.dirty);
+  nodes.undo.onclick();assert.equal(nodes.font.value,"");assert.equal(state.dirty,false);
+  nodes.redo.onclick();assert.equal(nodes.font.value,"B.otf");
+  state.page.blocks[0].font="旧字体.ttf";app.editor.inspect();
+  assert.match(nodes.font.children.at(-1).text,/缺失/);
+  assert.equal(nodes.font.value,"旧字体.ttf");
+});
+
+test("角度以选框中心旋转，双栏联动，切换、归零与撤销不改原始坐标",()=>{
+  const {nodes,state,app,drag}=workbench();
+  nodes.angle.value="-42.5";nodes.angle.oninput();
+  assert.equal(state.page.blocks[0].angle,-42.5);
+  assert.equal(nodes.boxes.children[0].style.transform,"rotate(-42.5deg)");
+  assert.equal(nodes.highlight.style.transform,"rotate(-42.5deg)");
+  app.editor.select(1);assert.equal(nodes.highlight.style.transform,"");
+  app.editor.select(0);nodes.resetAngle.onclick();
+  assert.equal(nodes.highlight.style.transform,"");assert.equal(state.dirty,false);
+  nodes.undo.onclick();assert.equal(nodes.highlight.style.transform,"rotate(-42.5deg)");
+  assert.deepEqual(state.page.blocks[0].bbox,[50,60,150,120]);
+  drag(nodes.boxes.children[0].children.at(-1),[157,78],[167,98]);
+  assert.deepEqual(state.page.blocks[0].bbox,[50,60,160,140]);
+});
+
+test("吸管与画框和两种画笔互斥，空格、中键优先平移，Esc 取消",()=>{
+  const {nodes,app,key,state,context,drag}=workbench();
+  const pick=nodes.text_color_pick;
+  for(const tool of [nodes.draw,nodes.repair,nodes.restore]){
+    tool.onclick();assert.ok(tool.classList.contains("active"));
+    pick.onclick();assert.ok(app.canvas.picking);
+    assert.equal(tool.classList.contains("active"),false);
+    tool.onclick();assert.equal(app.canvas.picking,false);
+    assert.equal(pick["aria-pressed"],"false");key("Escape");
+  }
+  pick.onclick();nodes.stroke_color_pick.onclick();
+  assert.equal(pick["aria-pressed"],"false");
+  key(" ");drag(nodes.paper,[100,100],[130,120]);context.document.onkeyup({key:" "});
+  drag(nodes.paper,[130,120],[160,140],{button:1});
+  assert.ok(app.canvas.camera.cx<.4);
+  assert.equal(nodes.stroke_color_pick["aria-pressed"],"true");
+  assert.equal(state.dirty,false);key("Escape");
+  assert.equal(app.canvas.picking,false);assert.equal(nodes.undo.disabled,true);
+});
+
+test("25% 和 400% 平移后吸管读取原图单像素，三种取色可撤销、重做和清除",()=>{
+  const {nodes,app,context,state,drag}=workbench();
+  const create=context.document.createElement;
+  const calls=[];
+  Object.assign(nodes.source,{naturalWidth:400,naturalHeight:500,complete:true});
+  context.document.createElement=tag=>tag!=="canvas"?create(tag):{
+    getContext(mode){
+      assert.equal(mode,"2d");assert.equal(this.width,1);assert.equal(this.height,1);
+      return {drawImage(source,...args){assert.equal(source,nodes.source);calls.push(args)},
+        getImageData(...args){
+          assert.deepEqual(args,[0,0,1,1]);return {data:new Uint8ClampedArray([0,10,239,255])};
+        }};
+    }
+  };
+  for(const [id,zoom] of [["text_color",.25],["stroke_color",4],["plate_color",1.5]]){
+    Object.assign(app.canvas.camera,{zoom,cx:.4,cy:.35});app.canvas.layout();
+    const point=[200+13.9*zoom,250+22.55*zoom];
+    nodes[id+"_pick"].onclick();drag(nodes.paper,point,point);
+    assert.deepEqual(calls.at(-1),[173,197,1,1,0,0,1,1]);
+    assert.equal(state.page.blocks[0][id],"#000aef");
+    assert.equal(nodes[id].value,"#000aef");assert.match(nodes.toast.textContent,/#000aef/);
+    assert.equal(app.canvas.picking,false);assert.ok(state.dirty);
+    nodes.undo.onclick();assert.equal(state.dirty,false);assert.equal(nodes[id+"_value"].textContent,"自动");
+    nodes.redo.onclick();assert.equal(state.page.blocks[0][id],"#000aef");
+    nodes[id+"_clear"].onclick();assert.equal(state.dirty,false);
+  }
+});
+
+test("封面样式完整保存、固定零描边不丢失，历史恢复后控件和预览一致",async()=>{
+  const {nodes,context,app,state,makePage}=workbench();
+  const style={font:"B.otf",angle:38,cover_mode:true,stroke_width:0,stroke_ratio:.19,
+               plate_color:"#445566",stroke_color:"#112233",text_color:"#ffcc55"};
+  for(const [id,value] of Object.entries(style)){
+    if(typeof value==="boolean")nodes[id].checked=value;
+    else nodes[id].value=String(value);
+    if(typeof value==="number")nodes[id].oninput();else nodes[id].onchange();
+  }
+  let saved;
+  context.fetch=async(url,opts)=>{
+    const q=JSON.parse(opts.body);
+    if(url==="/api/save"){
+      saved=q.blocks;
+      for(const [k,v] of Object.entries(style))assert.equal(saved[0][k],v);
+      assert.equal(saved[1].angle,undefined);
+    }else{assert.equal(url,"/api/restore");assert.equal(q.version,1)}
+    return {ok:true,json:async()=>({...makePage(),revision:q.revision+1,blocks:structuredClone(saved)})};
+  };
+  await app.save();assert.equal(state.dirty,false);
+  nodes.resetAngle.onclick();nodes.plate_color_clear.onclick();
+  nodes.cover_mode.checked=false;nodes.cover_mode.onchange();
+  await app.save(1);
+  assert.equal(nodes.cover_mode.checked,true);assert.equal(nodes.highlight.style.transform,"rotate(38deg)");
+  for(const [k,v] of Object.entries(style))if(k!=="cover_mode")assert.equal(String(nodes[k].value),String(v));
+  assert.equal(state.dirty,false);assert.equal(nodes.undo.disabled,true);
 });

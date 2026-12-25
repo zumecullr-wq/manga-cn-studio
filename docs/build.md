@@ -1,6 +1,6 @@
 # 构建 Windows x64 便携版
 
-默认成品位于 `dist/Manga-CN-Studio-Win64.zip`，解压后的顶层目录是 `Manga-CN`。从干净的工作目录构建，使用独立的 Windows x64 CPython 3.12 虚拟环境。先按[源码安装说明](../README.md#安装与环境)准备与 `requirements-tested.txt` 一致的依赖、模型、引擎和字体。打包程序收集实际安装的软件包，请勿使用日常开发环境或把私人资料放入收集目录。
+默认成品位于 `dist/Manga-CN-Studio-Win64.zip`，解压后的顶层目录是 `Manga-CN`。从干净的工作目录构建，使用独立的 Windows x64 CPython 3.12 虚拟环境。先按[源码安装说明](../README.md#快速开始与安装)准备与 `requirements-tested.txt` 一致的依赖、模型、引擎和字体。打包程序收集实际安装的软件包，请勿使用日常开发环境或把私人资料放入收集目录。
 
 ## 先跑轻量测试
 

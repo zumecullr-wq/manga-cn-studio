@@ -22,9 +22,11 @@ def main():
     parser.add_argument("--no-browser", action="store_true")
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
-    if not sys.flags.isolated or Path(sys.executable).resolve().parent != RUNTIME:
+    root_resolved = ROOT.resolve()
+    runtime_resolved = RUNTIME.resolve()
+    if not sys.flags.isolated or Path(sys.executable).resolve().parent != runtime_resolved:
         raise RuntimeError("请双击解压目录内的 Start-Studio.cmd 启动。")
-    if any(not Path(p).resolve().is_relative_to(ROOT) for p in sys.path):
+    if any(not Path(p).resolve().is_relative_to(root_resolved) for p in sys.path):
         raise RuntimeError("运行环境路径异常，请重新完整解压。")
     os.chdir(ROOT)
     missing = [s for s in ASSETS if not (ROOT / s).is_file()]

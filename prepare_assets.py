@@ -21,11 +21,17 @@ def prepare(source=None):
     cfg = json.loads((ROOT/"portable/assets.json").read_text("utf8"))
     engine = ROOT/"portable/engine-source.zip"
     check(engine, cfg["engine"])
+    root_resolved = ROOT.resolve()
+    allowed_dirs = {
+        (root_resolved / "fonts"),
+        (root_resolved / "models/detection"),
+        (root_resolved / "models/ocr"),
+        (root_resolved / "models/inpainting"),
+    }
     todo = []
     for name, sha in cfg["assets"].items():
         dest = ROOT / name
-        if dest.resolve().parent not in {ROOT/"fonts", ROOT/"models/detection",
-                                        ROOT/"models/ocr", ROOT/"models/inpainting"}:
+        if dest.resolve().parent not in allowed_dirs:
             raise ValueError(name)
         if dest.exists():
             check(dest, sha)
@@ -34,11 +40,12 @@ def prepare(source=None):
             todo.append((source / name, dest))
         else:
             raise FileNotFoundError(f"缺少 {name}，请先按 README 准备本地资源")
+    vendor_pkg = (root_resolved / "vendor/manga_translator")
     with zipfile.ZipFile(engine) as z:
         pending = []
         for file in z.namelist():
             dest = ROOT/"vendor"/file
-            if dest.suffix != ".py" or not dest.resolve().is_relative_to(ROOT/"vendor/manga_translator"):
+            if dest.suffix != ".py" or not dest.resolve().is_relative_to(vendor_pkg):
                 raise ValueError(file)
             raw = z.read(file)
             if dest.exists():

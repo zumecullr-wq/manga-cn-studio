@@ -30,6 +30,7 @@ import book
 import archive_io as A
 import retouch
 import common as C
+import block_style
 import run_pipeline as P
 import render_auto as R
 import sample
@@ -43,6 +44,7 @@ WEB_MODULES = ("app.js","api.js","canvas.js","editor.js","modals.js")
 STATIC_ROUTES = {"/":("index.html","text/html"),"/style.css":("style.css","text/css"),
                  **{"/"+name:(name,"text/javascript") for name in WEB_MODULES}}
 LOCK = threading.Lock()
+SAVE_QUEUE = threading.Lock()
 RECEIPT_LOCK = threading.Lock()
 JOB = {"busy": False}
 RECENT_JOBS = {}
@@ -107,16 +109,16 @@ def add_file(pid, name, stream, length):
             if im.format not in ("JPEG","PNG","WEBP") or im.width*im.height > 50000000:
                 raise ValueError("图片过大或格式不支持")
             im.verify()
-    book.write_json(state_path(pid,name),dict(width=im.width,height=im.height,blocks=[],
-                    revision=0,status="待识别",warnings=[],schema_version=2,
-                    source_digest=digest.hexdigest(),render_key=None))
-    if (folder.parent/"manifest.json").exists():
-        try:
+    try:
+        book.write_json(state_path(pid,name),dict(width=im.width,height=im.height,blocks=[],
+                        revision=0,status="待识别",warnings=[],schema_version=2,
+                        source_digest=digest.hexdigest(),render_key=None))
+        if (folder.parent/"manifest.json").exists():
             book.set_order(folder.parent,book.pages(config(pid)))
-        except Exception:
-            state_path(pid,name).unlink(missing_ok=True)
-            (folder/name).unlink(missing_ok=True)
-            raise
+    except Exception:
+        state_path(pid,name).unlink(missing_ok=True)
+        (folder/name).unlink(missing_ok=True)
+        raise
 
 
 def state_path(pid, name):
@@ -195,7 +197,7 @@ def inventory(pid):
     return out
 
 
-def clean_block(b, w, h):
+def clean_block(b, w, h, *, check_font=True):
     x,y,r,d = [int(i) for i in b["bbox"]]
     if not (0 <= x < r <= w and 0 <= y < d <= h and r-x>=4 and d-y>=4):
         raise ValueError("请检查文字框范围")
@@ -212,7 +214,8 @@ def clean_block(b, w, h):
                 translation_review=b.get("translation_review",[]),
                 translation_checked=bool(b.get("translation_checked",False)),
                 manual=bool(b.get("manual",True)), vert=bool(b.get("vert",True)),
-                size=min(100,max(10,float(b.get("size",28)))), prob=float(b.get("prob",1)))
+                size=min(100,max(10,float(b.get("size",28)))), prob=float(b.get("prob",1)),
+                **block_style.clean(b, check_font=check_font))
 
 
 @functools.lru_cache(maxsize=1)
@@ -265,8 +268,10 @@ def _assign_blocks(current, blocks, terms, translated):
     matched = _match_blocks(current["blocks"],blocks)
     cleaned = []
     for i,raw in enumerate(blocks):
-        b = clean_block(raw,current["width"],current["height"])
         old = matched.get(i,{})
+        # An existing selection may have disappeared since the last successful save.
+        b = clean_block(raw,current["width"],current["height"],
+                        check_font=raw.get("font") != old.get("font"))
         bid = old.get("block_id","")
         b["block_id"] = bid if bid and not bid.startswith("tmp_") else "b_"+secrets.token_hex(12)
         changed = old.get("zh","") != b["zh"]
@@ -349,7 +354,9 @@ def commit(pid, name, blocks, revision, backend="median", recognized=False, lear
     rev = revision+1
     page = dict(current,schema_version=2,revision=rev,backend=backend)
     retouch.attach(page,name,strokes,encoded)
-    terms = terms_for(cfg)
+    memory = M.load(cfg,AI)
+    cfg["protected_terms"] = C.confirmed_layout_terms(memory)
+    terms = {**T.base_terms(AI), **M.glossary(memory)}
     if learned:
         terms.update(M.glossary({"entries":learned}))
     cleaned = _assign_blocks(current,blocks,terms,translated or {})
@@ -400,6 +407,7 @@ def restore(pid,name,revision,version):
     writable(old)
     _read_identities(pid,name,old)
     for block in old["blocks"]:
+        block_style.clean(block)
         if block["block_id"].startswith("tmp_"):
             block["block_id"] = "b_"+secrets.token_hex(12)
     old.setdefault("render_key",None)
@@ -777,6 +785,7 @@ def _preview(pid, request):
         raise ApiError("译名替换请预览全书")
     cfg = config(pid)
     memory = M.load(cfg,AI)
+    cfg["protected_terms"] = C.confirmed_layout_terms(memory)
     base = T.base_terms(AI)
     terms = {**base,**M.glossary(memory)}
     names = book.pages(cfg)
@@ -790,7 +799,7 @@ def _preview(pid, request):
         page = read_page(pid,n)
         writable(page)
         if action == "rerender" and page["revision"]:
-            blocks = [clean_block(b,page["width"],page["height"]) for b in page["blocks"]]
+            blocks = [clean_block(b,page["width"],page["height"],check_font=False) for b in page["blocks"]]
             values = {str(i):b["zh"] for i,b in enumerate(blocks) if b["zh"] and not b["keep"]}
             rec = _render_record(pid,n,cfg,blocks)
             rec.update(retouch_strokes=page.get("retouch_strokes",[]),overrides=page.get("overrides",{}))
@@ -1264,7 +1273,6 @@ class Handler(BaseHTTPRequestHandler):
         self.send_body(json.dumps(data,ensure_ascii=False).encode(),"application/json; charset=utf-8",status)
 
     def handle_request(self, post):
-        global JOB
         host = self.headers.get("Host")
         port = self.server.server_port
         if host not in (f"127.0.0.1:{port}",f"localhost:{port}") or (post and (self.headers.get("Origin") != "http://"+host
@@ -1281,6 +1289,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_body((STATIC/file).read_bytes(),mime+"; charset=utf-8")
             if not route.startswith("/api/"):
                 return self.send_error(404)
+            if not post and route=="/api/fonts":
+                return self.reply(block_style.catalogue(C.DEFAULT_CONFIG))
             if route=="/api/projects":
                 return self.reply(projects())
             if route=="/api/job":
@@ -1308,6 +1318,16 @@ class Handler(BaseHTTPRequestHandler):
             planned = route=="/api/run" and q.get("action") in ("refine","rerender")
             if planned or route=="/api/apply":
                 return self.reply(_tracked_request(route,q),202 if planned else 200)
+            # Serialize competing saves only after reading the request body. The
+            # next tab must compare its revision against the newly published page.
+            if route=="/api/save":
+                with SAVE_QUEUE:
+                    return self._dispatch(post,route,q,length)
+        return self._dispatch(post,route,q,length if post else 0)
+
+    def _dispatch(self,post,route,q,length):
+        global JOB
+        if post:
             if not LOCK.acquire(False):
                 raise ApiError("后台任务进行中，请稍后再试",423,"busy",True)
         transferred=False
