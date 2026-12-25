@@ -1,0 +1,51 @@
+{
+  "src_dir": "images",
+  "out_subdir": "中文版",
+  "ocr_jsonl": "data/ocr.jsonl",
+  "mask_dir": "data/masks",
+  "ocr_backend": "mit",
+  "inpaint_backend": "lama",
+  "output_format": "png",
+  "mit_repo_dir": "vendor",
+  "model_dir": "models",
+  "source_lang": "ja",
+  "target_lang": "zh-CN",
+  "font_body": "fonts/NotoSansSC-Regular.otf",
+  "font_bold": "fonts/NotoSansSC-Medium.otf",
+  "font_title": "fonts/NotoSansSC-Bold.otf",
+  "font_fallback": [
+    "fonts/NotoSansSC-Regular.otf",
+    "C:/Windows/Fonts/msyh.ttc",
+    "C:/Windows/Fonts/simhei.ttf",
+    "C:/Windows/Fonts/seguisym.ttf"
+  ],
+  "bold_triggers": [
+    "！",
+    "？",
+    "!",
+    "?"
+  ],
+  "bold_size_threshold": 34,
+  "font_size_scale": 1.05,
+  "font_size_offset": 2,
+  "font_size_minimum": 16,
+  "font_size_maximum": 36,
+  "render_direction": "auto",
+  "stroke_width": 0,
+  "erase_pad": 6,
+  "mask_dilation_offset": 20,
+  "ranges": [],
+  "block_filter": {
+    "min_w": 10,
+    "max_w": 70,
+    "min_h": 15,
+    "max_h": 500
+  },
+  "group_gap": 11,
+  "group_gap_ratio": 1.15,
+  "group_overlap": 0.45,
+  "white_threshold": 222,
+  "bg_light_threshold": 165,
+  "_comment": "src_dir 指向原图目录，默认按目录分书保存工作记录。ranges 留空表示全部图片。",
+  "isolate_books": true
+}

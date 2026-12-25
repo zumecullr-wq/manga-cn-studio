@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 260" width="1120" height="260" font-family="Segoe UI, Microsoft YaHei, sans-serif">
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
+      <path d="M0,0 L8,3 L0,6 Z" fill="#555"/>
+    </marker>
+  </defs>
+  <rect width="1120" height="260" fill="#f7f7fa"/>
+  <g font-size="14" text-anchor="middle">
+    <rect x="20" y="70" width="150" height="70" rx="10" fill="#dbeafe" stroke="#3b82f6"/>
+    <text x="95" y="100" font-weight="bold">源页 images/</text>
+    <text x="95" y="122" fill="#555">NNN.jpg（日文）</text>
+
+    <rect x="200" y="70" width="160" height="70" rx="10" fill="#e0e7ff" stroke="#6366f1"/>
+    <text x="280" y="100" font-weight="bold">OCR</text>
+    <text x="280" y="122" fill="#555">ocr_json.ps1 → jsonl</text>
+
+    <rect x="390" y="70" width="170" height="70" rx="10" fill="#dcfce7" stroke="#22c55e"/>
+    <text x="475" y="100" font-weight="bold">文字分块</text>
+    <text x="475" y="122" fill="#555">common.blocks_of()</text>
+
+    <rect x="590" y="40" width="190" height="60" rx="10" fill="#fef9c3" stroke="#eab308" stroke-dasharray="6 4"/>
+    <text x="685" y="66" font-weight="bold">AI 翻译（留空）</text>
+    <text x="685" y="86" fill="#555">任意模型 → 中文 JSON</text>
+
+    <rect x="590" y="120" width="190" height="60" rx="10" fill="#fee2e2" stroke="#ef4444"/>
+    <text x="685" y="146" font-weight="bold">人工/手调 cfg</text>
+    <text x="685" y="166" fill="#555">bubbles · bars · add</text>
+
+    <rect x="810" y="70" width="180" height="70" rx="10" fill="#f3e8ff" stroke="#a855f7"/>
+    <text x="900" y="100" font-weight="bold">渲染</text>
+    <text x="900" y="122" fill="#555">render_auto / render_manual</text>
+
+    <rect x="1010" y="70" width="90" height="70" rx="10" fill="#e5e7eb" stroke="#6b7280"/>
+    <text x="1055" y="100" font-weight="bold">验收</text>
+    <text x="1055" y="122" fill="#555">verify / 看图</text>
+  </g>
+  <g stroke="#555" stroke-width="2" fill="none" marker-end="url(#arrow)">
+    <line x1="170" y1="105" x2="196" y2="105"/>
+    <line x1="360" y1="105" x2="386" y2="105"/>
+    <line x1="560" y1="90" x2="586" y2="70"/>
+    <line x1="560" y1="120" x2="586" y2="150"/>
+    <line x1="780" y1="70" x2="806" y2="100"/>
+    <line x1="780" y1="150" x2="806" y2="115"/>
+    <line x1="990" y1="105" x2="1006" y2="105"/>
+  </g>
+  <text x="560" y="225" font-size="13" fill="#666" text-anchor="middle">
+    每页：dump_blocks（看日语块）→ 翻译 → 渲染 → 看图验收；漏译用 overlay 补，过挤用 expand_boxes 调
+  </text>
+</svg>

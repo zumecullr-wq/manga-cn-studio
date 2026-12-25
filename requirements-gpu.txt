@@ -1,0 +1,25 @@
+# 基础轻量模式（仅 WinRT OCR + 中值擦除 + DeepSeek/Ollama）只需 requirements.txt：
+#   pip install -r requirements.txt
+#
+# 完整 GPU 高质量模式（内置检测模型 + 48px OCR + LaMa Large 无痕消字）：
+# 1) 先按你的 NVIDIA 显卡安装 CUDA 版 PyTorch（例如 CUDA 12.6）：
+#    pip install torch torchvision --index-url https://download.pytorch.org/whl/cu126
+# 2) 再安装本文件：
+#    pip install -r requirements-gpu.txt
+-r requirements.txt
+torch>=2.6
+torchvision>=0.21
+opencv-python>=4.9
+freetype-py>=2.4
+colorama>=0.4
+scikit-image>=0.22
+shapely>=2.0
+pyclipper>=1.3
+einops>=0.7
+pydantic>=2.5
+omegaconf>=2.3
+tqdm>=4.66
+networkx>=3.2
+py3langid>=0.3
+requests>=2.31
+# Optional: pydensecrf for additional mask refinement

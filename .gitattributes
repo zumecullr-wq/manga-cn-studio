@@ -1,0 +1,9 @@
+# The index also contains CRLF text. Treat CR as part of the line ending,
+# keeping the three default whitespace checks enabled.
+* text=auto whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
+tools/*.ps1 text eol=crlf
+
+
+*.cmd text eol=crlf
+*.png binary
+*.zip binary

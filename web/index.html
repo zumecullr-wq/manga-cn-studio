@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Manga CN · 漫画汉化工作台</title><link rel="stylesheet" href="/style.css"><script type="module" src="/app.js"></script></head>
+<body>
+<header><strong class="brand"><svg width="33" height="33" viewBox="0 0 36 36"><path fill="#ffcc57" d="M3 4h30v23H16l-8 6v-6H3z"/><path d="M10 21V10l8 8 8-8v11" fill="none" stroke="#161718" stroke-width="3.5" stroke-linejoin="round"/></svg>Manga CN</strong>
+<div class="book"><select id="projects" aria-label="切换项目"></select></div>
+<button class="quiet" id="projectSettings">项目设置</button>
+<div class="push"></div>
+<button id="system" class="quiet" data-i="settings" title="环境检查">环境</button>
+<button id="import" data-i="folder">导入漫画</button>
+<button id="batch" data-i="spark">批量处理</button>
+<button id="export" data-i="export" class="primary">导出</button></header>
+<main>
+<aside class="pages"><div class="sideTitle">页面 <span id="total"></span><button class="quiet push" id="filter" title="只看待处理" data-i="filter"></button></div>
+<div id="thumbs"></div>
+<div class="pageMoves"><button class="quiet" id="pageUp" title="当前页上移">上移</button><button class="quiet" id="pageDown" title="当前页下移">下移</button><button class="quiet danger" id="pageDelete" title="归档删除当前页">删页</button></div>
+<button class="quiet" id="append" data-i="plus">添加页面</button>
+<button class="quiet" id="pruneProject">清理全书旧版本</button></aside>
+<section class="canvas">
+<div class="tools">
+<div class="segment" id="modes"><button class="active" data-mode="both" data-i="split">对照</button><button data-mode="src">原图</button><button data-mode="result">译图</button></div>
+<button id="draw" data-i="box" class="quiet" title="画框 (B)">画框</button>
+<button id="undo" class="quiet" title="撤销 (Ctrl+Z)" disabled>撤销</button>
+<button id="redo" class="quiet" title="重做 (Ctrl+Y)" disabled>重做</button>
+<div class="push"></div><button id="minus" class="quiet" aria-label="缩小" data-i="minus"></button><button id="zoom" class="quiet" title="适应窗口">100%</button><button class="quiet" id="plus" aria-label="放大" data-i="plus"></button>
+<button class="quiet" id="fit" data-i="fit" title="适应窗口"></button>
+</div>
+<div class="brushTools" role="toolbar" aria-label="局部修图">
+  <button id="repair" class="quiet" title="重修笔 (R) · 修补残字和污点" aria-pressed="false">重修笔</button>
+  <button id="restore" class="quiet" title="恢复笔 (E) · 恢复底图，保留新译文" aria-pressed="false">恢复笔</button>
+  <label for="brushSize">直径</label><input id="brushSize" type="range" min="4" max="120" value="24">
+  <output for="brushSize" id="brushValue">24 px</output>
+  <button id="clearBrush" class="quiet push" disabled>清除画笔</button>
+</div>
+<div id="viewport"><div id="boards">
+<div class="board" id="left"><div class="caption"><b>原图</b>日文</div>
+  <div class="pane" id="sourcePane"><div class="paper" id="paper"><img id="source" alt="原图" draggable="false"><canvas id="brushLayer" aria-hidden="true" hidden></canvas><div id="boxes"></div></div></div>
+</div>
+<div class="board" id="right"><div class="caption"><b>译图</b>简体中文 <span class="push" id="previewStatus"></span></div>
+  <div class="pane" id="resultPane"><div class="paper" id="translation"><img id="result" alt="译图" draggable="false"><div id="highlight" aria-hidden="true" hidden></div></div></div>
+</div>
+</div><div id="blank" hidden>点击「导入漫画」创建项目，或向当前项目添加页面。</div></div>
+<div id="job" hidden><span></span><button class="quiet" id="cancel">处理完此页后停止</button></div>
+<div class="foot"><span id="size"></span><div class="nav"><button class="quiet" id="prev" data-i="prev" aria-label="上一页"></button><span id="pageNumber"></span><button class="quiet" id="next" data-i="next" aria-label="下一页"></button></div><span id="saveState"></span></div>
+</section>
+<aside class="editor">
+<div class="sideTitle">文字校对<button id="history" class="quiet push" data-i="history">历史</button></div>
+<div class="scroll">
+<div class="pair"><button id="ocr" data-i="scan">识别本页</button><button id="translate" data-i="spark">翻译本页</button></div>
+<div class="pair refineTools"><button id="refine">精修待复核框</button><button id="candidates" class="quiet" disabled>查看候选</button></div>
+<button id="memory" class="memoryOpen" type="button"><span>翻译记忆</span><span id="memorySummary"></span></button>
+<div id="warnings" hidden></div>
+<div id="tabs"></div>
+<div id="nodata">点击「识别本页」提取文字，或选择「画框」在原图上拖出文字区域。</div>
+<div id="edit">
+<div class="row orderRow"><span id="orderLabel">阅读顺序</span><button class="quiet push" id="earlier" title="调到上一框之前">前移</button><button class="quiet" id="later" title="调到下一框之后">后移</button></div>
+<label id="speakerLabel" hidden>说话人<select id="speaker"></select></label>
+<label for="ja">原文 <span id="confidence"></span></label><textarea id="ja" maxlength="2000" placeholder="输入日文或修正识别结果"></textarea>
+<div id="reviewPanel" hidden><div id="reviewReason"></div><label class="check"><input type="checkbox" id="checked">已核对这个框</label></div>
+<label for="zh">中文译文 <span id="count"></span></label><textarea id="zh" maxlength="2000" placeholder="输入翻译，或使用翻译本页"></textarea>
+<div id="qaPanel" hidden><div id="qaReason"></div><label class="check" id="qaLabel"><input type="checkbox" id="qaChecked">译文已核对</label></div>
+<label class="check" title="仅影响精修计划，手动翻译本页仍按原规则执行"><input type="checkbox" id="locked">精修时保护这条译文</label>
+<div class="row"><label class="check"><input type="checkbox" id="keep">保留原文</label><button class="quiet push" id="remove" data-i="trash" title="删除文字框">移除</button></div>
+<hr><h3>排版设置</h3>
+<div class="grid"><label>文字方向<select id="direction"><option value="auto">自动</option><option value="vertical">竖排</option><option value="horizontal">横排</option></select></label>
+<label>字号 · px<input type="number" id="fixed_size" min="0" max="100" placeholder="自动"></label></div>
+<div class="grid"><label>区域填充<select id="fill"><option value="auto">自动擦除</option><option value="white">纯白覆盖</option></select></label>
+<label>字重<select id="bold"><option value="0">自动</option><option value="1">加粗</option></select></label></div>
+</div>
+<label>修图方式<select id="backend"><option value="median">快速 · 自适应擦除</option><option value="lama">精细 · LaMa 修复</option></select></label>
+</div>
+<div class="actions"><button id="save" class="primary" data-i="check" title="Ctrl+Enter 保存后跳至下一待处理页">保存并渲染 <kbd>Ctrl S</kbd></button></div>
+</aside></main>
+<dialog id="modal"><form id="form">
+  <div class="sideTitle"><strong id="title"></strong><button class="quiet push" type="button" id="close" data-i="close" aria-label="关闭"></button></div>
+  <div id="fields"></div>
+  <div id="dialogError" role="alert"></div>
+  <div class="actions"><button class="primary" id="submit">确定</button></div>
+</form></dialog>
+<div id="toast" role="status" hidden></div>
+</body></html>

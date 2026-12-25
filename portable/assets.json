@@ -1,0 +1,12 @@
+{
+  "engine": "2470a4f11de78f8814d704e107d063a46a065738140df9829c99af027720f475",
+  "assets": {
+    "fonts/NotoSansSC-Bold.otf": "d1961be1161ea1be08496c920862d06ea5c23a757628f4fd69368de1d9f51bed",
+    "fonts/NotoSansSC-Medium.otf": "9c62ceb174d7529ae4a7f2071f6531991cfadbc2f1897910b48ba951a580ac57",
+    "fonts/NotoSansSC-Regular.otf": "a2b93e6c2db05d6bbbf6f27d413ec73269735b7b679019c8a5aa9670ff0ffbf2",
+    "models/detection/detect-20241225.ckpt": "67ce1c4ed4793860f038c71189ba9630a7756f7683b1ee5afb69ca0687dc502e",
+    "models/inpainting/lama_large_512px.ckpt": "11d30fbb3000fb2eceae318b75d9ced9229d99ae990a7f8b3ac35c8d31f2c935",
+    "models/ocr/alphabet-all-v7.txt": "f5722368146aa0fbcc9f4726866e4efc3203318ebb66c811d8cbbe915576538a",
+    "models/ocr/ocr_ar_48px.ckpt": "29daa46d080818bb4ab239a518a88338cbccff8f901bef8c9db191a7cb97671d"
+  }
+}
