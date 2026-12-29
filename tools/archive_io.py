@@ -233,7 +233,7 @@ def page_copy(data):
             block_style.clean(b)
         except ValueError as exc:
             raise ArchiveError(str(exc)) from exc
-    page["blocks"] = [fields(b,"bbox ocr_id ja zh direction fixed_size bold fill keep review checked speaker "
+    page["blocks"] = [fields(b,"bbox ocr_id ja zh direction fixed_size rendered_size bold weight fill keep review checked speaker "
                              "translation_review translation_checked manual vert size prob block_id zh_source "
                              "locked source_changed review_key fg bg font angle text_color stroke_color "
                              "plate_color stroke_width cover_mode stroke_ratio") for b in page["blocks"]]
@@ -494,8 +494,8 @@ def import_book(base,stream,length,fmt,pid,title,dpi=150):
     return dict(id=pid)
 
 
-def write_pdf(paths,stream):
-    # Write one RGB JPEG at a time. Pillow save_all would retain all decoded pages.
+def write_pdf(paths,stream,grayscale=False):
+    # Write one JPEG at a time. Pillow save_all would retain all decoded pages.
     from PIL import PdfParser as pdf
     doc = pdf.PdfParser(f=stream,mode="w+b")
     try:
@@ -504,13 +504,15 @@ def write_pdf(paths,stream):
         for _ in paths:
             doc.pages.append(doc.next_object_id(0))
         doc.write_catalog()
+        mode = "L" if grayscale else "RGB"
+        colorspace = pdf.PdfName("DeviceGray") if grayscale else pdf.PdfName("DeviceRGB")
         for ref,path in zip(doc.pages,paths):
             check_image(path)
-            with Image.open(path) as image, image.convert("RGB") as rgb, io.BytesIO() as buffer:
-                w,h = rgb.size
-                rgb.save(buffer,"JPEG",quality=95)
+            with Image.open(path) as image, image.convert(mode) as converted, io.BytesIO() as buffer:
+                w,h = converted.size
+                converted.save(buffer,"JPEG",quality=95)
                 image_ref = doc.write_obj(None,stream=buffer.getvalue(),Type=pdf.PdfName("XObject"),
-                    Subtype=pdf.PdfName("Image"),Width=w,Height=h,ColorSpace=pdf.PdfName("DeviceRGB"),
+                    Subtype=pdf.PdfName("Image"),Width=w,Height=h,ColorSpace=colorspace,
                     BitsPerComponent=8,Filter=pdf.PdfName("DCTDecode"))
             content = doc.write_obj(None,stream=f"q {w} 0 0 {h} 0 0 cm /image Do Q".encode())
             doc.write_page(ref,MediaBox=[0,0,w,h],Contents=content,

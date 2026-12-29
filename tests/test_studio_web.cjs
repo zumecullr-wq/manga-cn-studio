@@ -905,3 +905,53 @@ test("封面样式完整保存、固定零描边不丢失，历史恢复后控�
   for(const [k,v] of Object.entries(style))if(k!=="cover_mode")assert.equal(String(nodes[k].value),String(v));
   assert.equal(state.dirty,false);assert.equal(nodes.undo.disabled,true);
 });
+
+test("导出支持自定义页码范围与黑白灰度模式，并拦截非法范围",async()=>{
+  const {nodes,context,app,submit}=studio();
+  app.state.pid="book";
+  app.state.pages=[
+    {name:"01.png",status:"已完成"},{name:"02.png",status:"已完成"},{name:"03.png",status:"已完成"}
+  ];
+  const requests=[];
+  context.fetch=async(url)=>{
+    requests.push(url);
+    return {ok:true,status:200,headers:new Headers({"Content-Disposition":'attachment; filename="manga-cn-p2-3-bw.pdf"'}),blob:async()=>new Blob(["pdf"])};
+  };
+  nodes.export.onclick();
+  const format=nodes.fields.children[0].children[0];
+  const scope=nodes.fields.children[1].children[0];
+  const rangeRow=nodes.fields.children[2];
+  const startIn=rangeRow.children[0].children[0],endIn=rangeRow.children[1].children[0];
+  const bw=nodes.fields.children[3].children[0];
+  assert.equal(rangeRow.hidden,true);
+  format.value="pdf";format.onchange();
+  scope.value="range";scope.onchange();
+  assert.equal(rangeRow.hidden,false);
+  startIn.value="3";endIn.value="2";startIn.oninput();
+  await submit();
+  assert.match(nodes.dialogError.textContent,/页码范围无效/);
+  startIn.value="2";endIn.value="3";endIn.oninput();
+  bw.checked=true;bw.onchange();
+  await submit();
+  assert.equal(requests.at(-1),"/api/export?id=book&format=pdf&start=2&end=3&grayscale=1");
+});
+
+test("选中文字框自动显示当前渲染字号，字重支持自动、普通、加粗三态",()=>{
+  const {nodes,app}=studio();
+  app.state.page={width:100,height:100,blocks:[
+    {bbox:[0,0,40,60],ja:"すごい！",zh:"太厉害了！",direction:"auto",fixed_size:0,rendered_size:32,size:30,fill:"auto",bold:false,keep:false},
+    {bbox:[40,0,90,60],ja:"静か",zh:"安静",direction:"auto",fixed_size:26,rendered_size:26,size:26,fill:"auto",bold:false,weight:"regular",keep:false}
+  ]};
+  app.editor.inspect();
+  assert.equal(nodes.sizeNow.textContent,"当前 32 px");
+  assert.equal(nodes.bold.value,"0");
+  nodes.bold.value="regular";nodes.bold.oninput();
+  assert.equal(app.state.page.blocks[0].weight,"regular");
+  assert.equal(app.state.page.blocks[0].bold,false);
+  nodes.bold.value="1";nodes.bold.oninput();
+  assert.equal(app.state.page.blocks[0].bold,true);
+  assert.equal(app.state.page.blocks[0].weight,undefined);
+  app.editor.select(1);
+  assert.equal(nodes.sizeNow.textContent,"固定 26 px");
+  assert.equal(nodes.bold.value,"regular");
+});

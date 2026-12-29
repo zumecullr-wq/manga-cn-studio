@@ -263,6 +263,7 @@ def render_page(
     inpaint_backend: Optional[str] = None,
     output_format: Optional[str] = None,
     warnings=None,
+    rendered_sizes: Optional[dict[int, int]] = None,
 ) -> str:
     name = book.resolve(cfg, page)
     if warnings is None:
@@ -524,8 +525,10 @@ def render_page(
             job["pad_ratio"] = 0.07 if job["title_bubble"] else 0.035
             scale_k = 1.04 if (job["is_title"] and not job["title_bubble"]) else 0.94
             job["target_sz"] = max(font_min, min(96, round(job["size"] * scale_k)))
-        if job["style"].get("bold"):
+        if job["style"].get("bold") or job["style"].get("weight") == "bold":
             job["font_path"] = bold_font
+        elif job["style"].get("weight") == "regular":
+            job["font_path"] = body_font
         if custom.get("cover_mode"):
             job["font_path"] = title_font
         if custom.get("font"):
@@ -550,11 +553,12 @@ def render_page(
             ct = job["clean_text"]
             is_short_exclaim = len(ct) <= 4 and ("！" in ct or "!" in ct)
             in_normal_size_band = (page_median_size * 0.78) <= job["size"] <= (page_median_size * 1.25)
+            custom_visual = {k: v for k, v in job["custom"].items() if k != "weight"}
             if (
                 job["light"]
                 and not job["is_title"]
                 and not job["fixed_sz"]
-                and not job["custom"]
+                and not custom_visual
                 and not job["style"].get("bold")
                 and not is_short_exclaim
                 and in_normal_size_band
@@ -619,14 +623,19 @@ def render_page(
         )
         unified_font = bold_font if use_bold else body_font
         for j in group:
-            j["font_path"] = unified_font
+            if j["style"].get("bold") or j["style"].get("weight") == "bold":
+                j["font_path"] = bold_font
+            elif j["style"].get("weight") == "regular":
+                j["font_path"] = body_font
+            else:
+                j["font_path"] = unified_font
 
         # 2) Unify font size across all chambers in the same bubble using min(fitted_sizes)
         fitted = [
             C.compute_auto_box_font_size(
                 j["box"],
                 j["clean_text"],
-                font_path=unified_font,
+                font_path=j["font_path"],
                 pad_ratio=j["pad_ratio"],
                 maxsize=font_max,
                 minsize=font_min,
@@ -675,6 +684,8 @@ def render_page(
         custom = job["custom"]
         if custom.get("cover_mode"):
             fixed = job["fixed_sz"]
+            if rendered_sizes is not None:
+                rendered_sizes[job["index"]] = int(round(fixed or max(12, min(100, h * 0.78))))
             width = custom.get("stroke_width")
             # Stretch first for an explicit pixel outline. A proportional outline
             # instead stretches with the letters, like cover_title's CLI.
@@ -697,6 +708,20 @@ def render_page(
         cap_max = max(font_max, job["target_sz"]) if is_mit_ocr and not job["style"].get("manual") else font_max
         if job.get("page_cap_sz"):
             cap_max = min(cap_max, job["page_cap_sz"])
+        if rendered_sizes is not None:
+            used_fs = job["fixed_sz"] or C.compute_auto_box_font_size(
+                (margin, margin, margin + w, margin + h),
+                job["clean_text"],
+                font_path=job["font_path"],
+                pad_ratio=job["pad_ratio"],
+                maxsize=cap_max,
+                minsize=font_min,
+                direction=job["direction"],
+                target_font_size=job["target_sz"],
+                fallback_paths=fallbacks,
+                protected_terms=protected_terms,
+            )
+            rendered_sizes[job["index"]] = int(round(used_fs))
         C.draw_auto_box(
             layer,
             (margin, margin, margin+w, margin+h),

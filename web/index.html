@@ -63,9 +63,9 @@
 <div class="row"><label class="check"><input type="checkbox" id="keep">保留原文</label><button class="quiet push" id="remove" data-i="trash" title="删除文字框">移除</button></div>
 <hr><h3>排版设置</h3>
 <div class="grid"><label>文字方向<select id="direction"><option value="auto">自动</option><option value="vertical">竖排</option><option value="horizontal">横排</option></select></label>
-<label>字号 · px<input type="number" id="fixed_size" min="0" max="100" placeholder="自动"></label></div>
+<label>字号 · px <span id="sizeNow"></span><input type="number" id="fixed_size" min="0" max="100" placeholder="自动"></label></div>
 <div class="grid"><label>区域填充<select id="fill"><option value="auto">自动擦除</option><option value="white">纯白覆盖</option></select></label>
-<label>字重<select id="bold"><option value="0">自动</option><option value="1">加粗</option></select></label></div>
+<label>字重<select id="bold"><option value="0">自动</option><option value="regular">普通</option><option value="1">加粗</option></select></label></div>
 <label>字体<select id="font"><option value="">自动</option></select></label>
 <div class="angleRow"><label>旋转角度 · °<input type="number" id="angle" min="-180" max="180" step="any" placeholder="0"></label>
 <button id="resetAngle" class="quiet">归零</button></div>

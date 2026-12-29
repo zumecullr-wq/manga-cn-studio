@@ -206,16 +206,23 @@ def clean_block(b, w, h, *, check_font=True):
     size = int(b.get("fixed_size") or 0)
     if not (size == 0 or 10 <= size <= 100):
         raise ValueError("字号须在 10 至 100 之间，0 表示自动")
-    return dict(bbox=[x,y,r,d], ocr_id=str(b.get("ocr_id") or "")[:64], ja=str(b.get("ja",""))[:2000], zh=str(b.get("zh","")).strip()[:2000],
-                direction=b["direction"], fixed_size=size, bold=bool(b.get("bold")),
-                fill="white" if b.get("fill")=="white" else "auto", keep=bool(b.get("keep")),
-                review=[str(v)[:100] for v in (b.get("review") or [])[:8]],
-                checked=bool(b.get("checked",False)), speaker=str(b.get("speaker",""))[:60],
-                translation_review=b.get("translation_review",[]),
-                translation_checked=bool(b.get("translation_checked",False)),
-                manual=bool(b.get("manual",True)), vert=bool(b.get("vert",True)),
-                size=min(100,max(10,float(b.get("size",28)))), prob=float(b.get("prob",1)),
-                **block_style.clean(b, check_font=check_font))
+    rsz = b.get("rendered_size")
+    rsz_clean = int(round(rsz)) if isinstance(rsz, (int, float)) and 8 <= rsz <= 200 else None
+    weight = b.get("weight", "")
+    is_bold = bool(b.get("bold")) if weight != "regular" else False
+    out = dict(bbox=[x,y,r,d], ocr_id=str(b.get("ocr_id") or "")[:64], ja=str(b.get("ja",""))[:2000], zh=str(b.get("zh","")).strip()[:2000],
+               direction=b["direction"], fixed_size=size, bold=is_bold,
+               fill="white" if b.get("fill")=="white" else "auto", keep=bool(b.get("keep")),
+               review=[str(v)[:100] for v in (b.get("review") or [])[:8]],
+               checked=bool(b.get("checked",False)), speaker=str(b.get("speaker",""))[:60],
+               translation_review=b.get("translation_review",[]),
+               translation_checked=bool(b.get("translation_checked",False)),
+               manual=bool(b.get("manual",True)), vert=bool(b.get("vert",True)),
+               size=min(100,max(10,float(b.get("size",28)))), prob=float(b.get("prob",1)),
+               **block_style.clean(b, check_font=check_font))
+    if rsz_clean is not None:
+        out["rendered_size"] = rsz_clean
+    return out
 
 
 @functools.lru_cache(maxsize=1)
@@ -377,13 +384,19 @@ def commit(pid, name, blocks, revision, backend="median", recognized=False, lear
         engine = _require_lama()
     # Commit a version pointer only after the complete PNG and its metadata exist.
     cfg["out_subdir"] = str(project(pid)/"renders"/str(rev))
+    rendered_sizes = {}
     try:
-        R.render_page(cfg,name,values,engine,backend,"png",warnings)
+        R.render_page(cfg,name,values,engine,backend,"png",warnings,rendered_sizes=rendered_sizes)
     except (ImportError,FileNotFoundError,RuntimeError) as exc:
         # The local inpainter may defer loading weights until the first inpaint.
         if backend!="lama" or engine is None:
             raise
         raise ApiError("LaMa 修复失败，请检查本地模型和运行环境",503,"backend_unavailable",True) from exc
+    for idx, b in enumerate(cleaned):
+        if idx in rendered_sizes:
+            b["rendered_size"] = rendered_sizes[idx]
+        elif b.get("fixed_size"):
+            b["rendered_size"] = int(b["fixed_size"])
     status = ("待复核" if warnings else "已完成") if cleaned else ("待复核" if recognized else "无文字")
     if recognized and not cleaned:
         warnings.append("未识别到文字，请检查后确认无文字或手动画框")
@@ -716,14 +729,42 @@ def manage(pid,route,q):
     return dict(ok=True,archive=trash.name,manifest_revision=result["manifest_revision"])
 
 
-def export_snapshot(pid,stream,fmt,partial):
-    """ZIP retains original names. CBZ is lossless. PDF uses lossy RGB JPEG pages."""
-    if fmt=="zip":
-        write_export(pid,stream)
-        return "manga-cn.zip","application/zip"
-    if fmt not in ("cbz","pdf"):
+def _slice_rows(rows, start, end):
+    if start is None and end is None:
+        return rows, ""
+    total = len(rows)
+    if not total:
+        raise ApiError("当前项目没有可导出的页面")
+    try:
+        s = int(start) if start not in (None, "") else 1
+        e = int(end) if end not in (None, "") else total
+    except (TypeError, ValueError) as exc:
+        raise ApiError("导出页码须为正整数") from exc
+    if not (1 <= s <= e <= total):
+        raise ApiError(f"导出页码范围无效，须满足 1 ≤ 起始页 ≤ 结束页 ≤ {total}")
+    return rows[s - 1 : e], f"-p{s}-{e}"
+
+
+def _write_archive_page(z, path, arcname, grayscale):
+    if not grayscale:
+        z.write(path, arcname)
+        return
+    import io as _io
+    with Image.open(path) as im, im.convert("L") as gray, _io.BytesIO() as buf:
+        gray.save(buf, "PNG")
+        z.writestr(arcname, buf.getvalue())
+
+
+def export_snapshot(pid,stream,fmt,partial,start=None,end=None,grayscale=False):
+    """ZIP retains original names. CBZ is lossless. PDF uses lossy JPEG pages."""
+    if fmt not in ("zip","cbz","pdf"):
         raise ApiError("不支持的导出格式")
-    rows = inventory(pid)
+    all_rows = inventory(pid)
+    rows, range_tag = _slice_rows(all_rows, start, end)
+    bw_tag = "-bw" if grayscale else ""
+    if fmt=="zip":
+        write_export(pid,stream,rows=rows,grayscale=grayscale)
+        return f"manga-cn{range_tag}{bw_tag}.zip","application/zip"
     missing = [p["name"] for p in rows if p["status"] not in ("已完成","无文字")]
     if missing and not partial:
         error = ApiError(f"有 {len(missing)} 页未完成",409,"incomplete")
@@ -731,30 +772,30 @@ def export_snapshot(pid,stream,fmt,partial):
         raise error
     paths = [rendered(pid,p["name"],p["revision"]) for p in rows if p["name"] not in missing]
     if not paths:
-        raise ApiError("没有已完成的页面")
+        raise ApiError("所选范围内没有已完成的页面")
     if fmt=="pdf":
-        A.write_pdf(paths,stream)
+        A.write_pdf(paths,stream,grayscale=grayscale)
     else:
         with zipfile.ZipFile(stream,"w",compression=zipfile.ZIP_STORED) as z:
             for i,path in enumerate(paths,1):
                 A.check_image(path)
-                z.write(path,f"{i:06d}.png")
-    return ("manga-cn"+("-partial" if partial else "")+"."+fmt,
+                _write_archive_page(z, path, f"{i:06d}.png", grayscale)
+    return ("manga-cn"+range_tag+bw_tag+("-partial" if partial else "")+"."+fmt,
             "application/pdf" if fmt=="pdf" else "application/vnd.comicbook+zip")
 
 
-def write_export(pid,stream):
-    pages = inventory(pid)
+def write_export(pid,stream,rows=None,grayscale=False):
+    pages = inventory(pid) if rows is None else rows
     ready = [p for p in pages if p["status"] in ("已完成","无文字")]
     if not ready:
-        raise ValueError("没有可导出的已完成页面")
+        raise ValueError("所选范围内没有可导出的已完成页面")
     with zipfile.ZipFile(stream,"w",allowZip64=True) as z:
         for page in ready:
             n = page["name"]
             path = rendered(pid,n,page["revision"])
             with Image.open(path) as im:
                 im.verify()
-            z.write(path,Path(n).stem+".png")
+            _write_archive_page(z, path, Path(n).stem+".png", grayscale)
         z.writestr("manifest.json",json.dumps(pages,ensure_ascii=False,indent=2))
 
 
@@ -1383,7 +1424,11 @@ class Handler(BaseHTTPRequestHandler):
                             A.backup(project(pid),book.pages(config(pid)),f)
                             download,mime = "manga-cn.mcn.zip","application/zip"
                         else:
-                            download,mime = export_snapshot(pid,f,q.get("format","zip"),q.get("partial")=="1")
+                            download,mime = export_snapshot(
+                                pid,f,q.get("format","zip"),q.get("partial")=="1",
+                                start=q.get("start"),end=q.get("end"),
+                                grayscale=q.get("grayscale")=="1",
+                            )
                     f.seek(0)
                     return self.send_body(f,mime,attachment=download)
             if post and route=="/api/run":

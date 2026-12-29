@@ -114,6 +114,26 @@ export function createEditor(ui){
     };
     $(id).onchange=()=>{if($(id).reportValidity?.()===false)showStyle(state.page.blocks[state.sel])};
   }
+  function showSizeHint(b){
+    const badge=$("sizeNow"),input=$("fixed_size");
+    if(!badge||!input)return;
+    const fixed=Number(b.fixed_size)||0;
+    const actual=Number(b.rendered_size)||0;
+    const est=Number(b.size)||0;
+    if(fixed>0){
+      badge.textContent="固定 "+fixed+" px";
+      input.placeholder="自动";
+    }else if(actual>0){
+      badge.textContent="当前 "+Math.round(actual)+" px";
+      input.placeholder="自动 · "+Math.round(actual)+" px";
+    }else if(est>0){
+      badge.textContent="约 "+Math.round(est)+" px";
+      input.placeholder="自动 · 约 "+Math.round(est)+" px";
+    }else{
+      badge.textContent="自动";
+      input.placeholder="自动";
+    }
+  }
   function inspect(){
     ui.canvas.boxes();$("tabs").replaceChildren();
     state.page?.blocks.forEach((b,i)=>{
@@ -127,10 +147,11 @@ export function createEditor(ui){
     $("edit").hidden=!b;$("nodata").hidden=!!b;
     if(b){
       showStyle(b);
+      showSizeHint(b);
       $("orderLabel").textContent="阅读顺序 "+(state.sel+1)+" / "+state.page.blocks.length;
       ids.forEach(id=>{
         if(id==="keep")$(id).checked=!!b.keep;
-        else if(id==="bold")$(id).value=b.bold?"1":"0";
+        else if(id==="bold")$(id).value=b.weight==="regular"?"regular":(b.bold||b.weight==="bold")?"1":"0";
         else $(id).value=b[id]||"";
       });
       $("count").textContent=b.zh.length+" 字";
@@ -195,7 +216,15 @@ export function createEditor(ui){
   for(const id of ids)$(id).oninput=()=>{
     if(!editable())return;
     const before=snapshot(),b=state.page.blocks[state.sel];
-    b[id]=id==="keep"?$(id).checked:id==="fixed_size"?Number($(id).value):id==="bold"?$(id).value==="1":$(id).value;
+    if(id==="bold"){
+      const v=$(id).value;
+      b.bold=(v==="1"||v==="bold");
+      if(v==="regular")b.weight="regular";
+      else delete b.weight;
+    }else{
+      b[id]=id==="keep"?$(id).checked:id==="fixed_size"?Number($(id).value): $(id).value;
+    }
+    if(id==="fixed_size")showSizeHint(b);
     if(["ja","zh","keep"].includes(id)){
       if(id==="zh"){
         b.locked=!!b.zh.trim();delete b.unlock;

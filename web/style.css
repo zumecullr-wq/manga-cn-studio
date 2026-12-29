@@ -115,6 +115,9 @@ hr{border:0;height:0;margin:20px 0 0}
 h3{font-size:14px;line-height:1.5;margin:0;font-weight:600}
 #edit h3+.grid label{margin-top:8px}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+#sizeNow{color:var(--accent);font-variant-numeric:tabular-nums;font-weight:500}
+#fields .grid label{margin-top:10px}
+#fields .check{margin-top:12px}
 .actions{padding:14px 18px;border-top:1px solid var(--edge)}
 .actions button{width:100%;height:39px;font-size:14px}
 kbd{font-family:"Segoe UI",sans-serif;font-size:11px;line-height:1.45;border:1px solid #61471255;border-radius:4px;padding:1px 5px}
@@ -145,7 +148,7 @@ dialog::backdrop{background:#07090db5}
 
 .memoryOpen{width:100%;justify-content:space-between;background:transparent;margin:10px 0 4px;color:inherit;padding:8px}
 #memorySummary,.entry small{color:var(--soft);font-size:12px;font-weight:400}
-#qaPanel{background:#332b1d;border-left:3px solid #edb654;padding:9px 12px;margin:10px 0 6px;border-radius:6px;color:#ffd780;line-height:1.6;font-size:13px}
+#qaPanel{background:#332b1d;border:1px solid #edb65466;padding:9px 12px;margin:10px 0 6px;border-radius:6px;color:#ffd780;line-height:1.6;font-size:13px}
 #tabs .flagged:not(.active){color:var(--accent);border-color:#a88743}
 dialog.memoryDialog{width:min(660px,96vw)}
 .refineTools{margin-top:8px}

@@ -74,4 +74,9 @@ def clean(b, *, check_font=True):
         raise ValueError("封面模式须为布尔值")
     if b.get("cover_mode"):
         style["cover_mode"] = True
+    weight = b.get("weight", "")
+    if weight not in ("", None, "auto", "regular", "bold"):
+        raise ValueError("字重须为 auto、regular 或 bold")
+    if weight == "regular":
+        style["weight"] = "regular"
     return style

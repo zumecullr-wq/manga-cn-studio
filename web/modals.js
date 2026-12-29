@@ -124,10 +124,20 @@ export function createModals(ui){
   $("import").onclick=()=>upload(false);$("append").onclick=()=>upload(true);
   $("export").onclick=()=>{
     if(state.dirty)return toast("请先保存本页修改");
+    const total=state.pages.length;
     const ready=state.pages.filter(p=>statusOK(p.status)).length;
     if(!ready)return toast("请先保存并完成至少一页");
     modal("导出中文版","下载",async()=>{
       const query=new URLSearchParams({id:state.pid,format:format.value});
+      if(scope.value==="range"){
+        const s=Number(startPage.value),e=Number(endPage.value);
+        if(!Number.isInteger(s)||!Number.isInteger(e)||s<1||e>total||s>e){
+          throw Error("页码范围无效，请输入 1 至 "+total+" 之间的有效起止页");
+        }
+        query.set("start",String(s));
+        query.set("end",String(e));
+      }
+      if(grayscale.input.checked)query.set("grayscale","1");
       if(!partial.label.hidden&&partial.input.checked)query.set("partial","1");
       try{
         const result=await ui.client.download("export?"+query);
@@ -142,14 +152,45 @@ export function createModals(ui){
     });
     const format=choose("导出格式",[["zip","PNG ZIP · 无损，含清单"],["cbz","CBZ 漫画包 · 无损"],
       ["pdf","PDF · JPEG 有损编码"]],"zip");
+    const scope=choose("导出范围",[["all","全部导出（共 "+total+" 页）"],["range","导出指定页数（自定义起止页）"]],"all");
+    const rangeRow=element("div","","grid");
+    const startLabel=element("label","起始页（第几页）"),startPage=element("input");
+    startPage.type="number";startPage.min=1;startPage.max=total;startPage.value="1";
+    startLabel.append(startPage);
+    const endLabel=element("label","结束页（第几页）"),endPage=element("input");
+    endPage.type="number";endPage.min=1;endPage.max=total;endPage.value=String(total);
+    endLabel.append(endPage);
+    rangeRow.append(startLabel,endLabel);
+    const grayscale=checkField("黑白导出（灰度模式，类似黑白打印机）");
     const desc=element("p","","note"),partial=checkField("仍导出部分页面");
-    $("fields").append(desc,partial.label);
-    format.onchange=()=>{
+    $("fields").append(rangeRow,grayscale.label,desc,partial.label);
+    function updateExport(){
       $("dialogError").textContent="";partial.label.hidden=true;partial.input.checked=false;
-      desc.textContent="已完成 "+ready+" / "+state.pages.length+" 页。"+(format.value==="zip"?"跳过未完成页。":"默认要求全页完成。")+
+      const isRange=scope.value==="range";
+      rangeRow.hidden=!isRange;
+      startPage.disabled=!isRange;endPage.disabled=!isRange;
+      let slice=state.pages,rangeText="全部 "+total+" 页";
+      if(isRange){
+        const s=Number(startPage.value),e=Number(endPage.value);
+        if(Number.isInteger(s)&&Number.isInteger(e)&&s>=1&&e<=total&&s<=e){
+          slice=state.pages.slice(s-1,e);
+          rangeText="第 "+s+"–"+e+" 页（共 "+slice.length+" 页）";
+        }else{
+          rangeText="页码范围待修正（有效范围 1–"+total+"）";
+        }
+      }
+      const sliceReady=slice.filter(p=>statusOK(p.status)).length;
+      desc.textContent="当前范围："+rangeText+"，已完成 "+sliceReady+" / "+slice.length+" 页。"+
+        (format.value==="zip"?"跳过未完成页。":"默认要求所选页全部完成。")+
+        (grayscale.input.checked?"\n将转换为黑白灰度图像导出。":"")+
         (format.value==="pdf"?"\nPDF 导出采用 JPEG 有损编码，无损成品请选择 PNG ZIP 或 CBZ。":"");
-    };
-    format.onchange();
+    }
+    format.onchange=updateExport;
+    scope.onchange=updateExport;
+    startPage.oninput=updateExport;
+    endPage.oninput=updateExport;
+    grayscale.input.onchange=updateExport;
+    updateExport();
   };
   const stats=()=>api("project/stats?"+new URLSearchParams({id:state.pid}));
   $("projectSettings").onclick=async()=>{
